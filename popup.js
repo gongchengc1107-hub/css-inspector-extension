@@ -1,0 +1,53 @@
+const toggle     = document.getElementById('toggle');
+const tabLight   = document.getElementById('tabLight');
+const tabDark    = document.getElementById('tabDark');
+const tabSystem  = document.getElementById('tabSystem');
+
+function setUI(on) {
+  toggle.checked = on;
+}
+
+function applyTheme(theme) {
+  const html = document.documentElement;
+  html.classList.remove('light', 'system');
+  if (theme === 'light')  html.classList.add('light');
+  if (theme === 'system') html.classList.add('system');
+  tabLight.classList.toggle('active',  theme === 'light');
+  tabDark.classList.toggle('active',   theme === 'dark');
+  tabSystem.classList.toggle('active', theme === 'system');
+}
+
+chrome.storage.local.get(['inspectorOn', 'theme'], ({ inspectorOn, theme }) => {
+  setUI(!!inspectorOn);
+  applyTheme(theme || 'system');
+});
+
+toggle.addEventListener('change', () => {
+  const newState = toggle.checked;
+  chrome.storage.local.set({ inspectorOn: newState });
+  setUI(newState);
+  chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
+    if (!tabs[0]) return;
+    chrome.tabs.sendMessage(tabs[0].id, { action: newState ? 'enable' : 'disable' }, () => {
+      if (chrome.runtime.lastError) {}
+    });
+  });
+});
+
+function switchTheme(theme) {
+  applyTheme(theme);
+  chrome.storage.local.set({ theme });
+  const resolved = theme === 'system'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : theme;
+  chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
+    if (!tabs[0]) return;
+    chrome.tabs.sendMessage(tabs[0].id, { action: 'theme', theme: resolved }, () => {
+      if (chrome.runtime.lastError) {}
+    });
+  });
+}
+
+tabLight.addEventListener('click',  () => switchTheme('light'));
+tabDark.addEventListener('click',   () => switchTheme('dark'));
+tabSystem.addEventListener('click', () => switchTheme('system'));
