@@ -327,14 +327,7 @@
   </label>
 </div>
 
-<!-- nav tabs -->
-<div class="nav-tabs">
-  <button class="nav-tab active" id="navInspector">检查器</button>
-  <button class="nav-tab" id="navCompare">设计对比</button>
-</div>
-
-<!-- inspector panel -->
-<div id="panelInspector" class="body">
+<div class="body">
 
   <div class="theme-tabs">
     <button class="tab" id="tabSystem">
@@ -388,54 +381,20 @@
     </div>
   </div>
 
-</div><!-- /panelInspector -->
-
-<!-- compare panel -->
-<div id="panelCompare" class="compare-body" style="display:none">
-
-  <div class="input-group">
-    <div class="input-label">Figma 链接</div>
-    <input class="input-field" id="figmaUrl" type="url"
-      placeholder="figma.com/design/…" autocomplete="off" spellcheck="false"/>
-  </div>
-
-  <div class="input-group">
-    <div class="input-label">Personal Access Token</div>
-    <div class="token-row">
-      <input class="input-field" id="figmaToken" type="password"
-        placeholder="figd_…" autocomplete="off" spellcheck="false"/>
-      <button class="token-toggle" id="tokenToggle" title="显示/隐藏 Token">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-          <ellipse cx="7" cy="7" rx="6" ry="4"/>
-          <circle cx="7" cy="7" r="1.8"/>
-        </svg>
-      </button>
-    </div>
-  </div>
-
-  <div class="info-tip">
-    Token 仅存本地，用于读取 Figma 截图。
-    <a href="https://www.figma.com/developers/api#access-tokens" target="_blank">如何获取 →</a>
-  </div>
+  <div class="sep"></div>
 
   <button class="compare-btn" id="compareBtn">
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="1" y="3" width="5" height="8" rx="1"/>
-      <rect x="8" y="3" width="5" height="8" rx="1"/>
-      <line x1="6.5" y1="7" x2="7.5" y2="7"/>
+      <rect x="1" y="1" width="12" height="12" rx="2"/>
+      <line x1="1" y1="5" x2="13" y2="5"/>
+      <line x1="5" y1="5" x2="5" y2="13"/>
     </svg>
-    生成对比文档
+    生成走查报告
   </button>
-
-  <div class="steps" id="compareSteps" style="display:none">
-    <div class="step" id="step1"><div class="step-dot"></div>截取当前页面</div>
-    <div class="step" id="step2"><div class="step-dot"></div>获取 Figma 设计稿</div>
-    <div class="step" id="step3"><div class="step-dot"></div>保存对比数据到本地</div>
-  </div>
 
   <div class="compare-status" id="compareStatus"></div>
 
-</div><!-- /panelCompare -->
+</div>
 
 </div>
 

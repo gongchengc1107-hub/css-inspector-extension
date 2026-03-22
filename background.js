@@ -23,38 +23,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 });
 
-async function handleCompare({ figmaToken, fileKey, nodeId }) {
+async function handleCompare() {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tabs[0]) throw new Error('未找到当前标签页');
 
   await sendStepUpdate(tabs[0].id, 1);
   const screenshotDataUrl = await chrome.tabs.captureVisibleTab(tabs[0].windowId, { format: 'png' });
 
+  await sendStepUpdate(tabs[0].id, 2);
   const pageStyles = await collectPageStyles(tabs[0].id);
 
-  await sendStepUpdate(tabs[0].id, 2);
-  const figmaImageUrl = await fetchFigmaImage(figmaToken, fileKey, nodeId);
-  const figmaImageDataUrl = await fetchImageAsDataUrl(figmaImageUrl);
-
-  const figmaStyles = await fetchFigmaStyles(figmaToken, fileKey, nodeId);
-
   await sendStepUpdate(tabs[0].id, 3);
-  const pageInfo = {
-    url: tabs[0].url,
-    title: tabs[0].title,
-    width: tabs[0].width,
-  };
+  const pageInfo = { url: tabs[0].url, title: tabs[0].title };
 
-  await notifyCompareReady({
-    screenshotDataUrl,
-    figmaImageDataUrl,
-    pageInfo,
-    fileKey,
-    nodeId,
-    pageStyles,
-    figmaStyles,
-  });
-
+  await notifyCompareReady({ screenshotDataUrl, pageInfo, pageStyles });
   return { ok: true };
 }
 
@@ -98,101 +80,23 @@ async function collectPageStyles(tabId) {
   }
 }
 
-async function fetchFigmaStyles(token, fileKey, nodeId) {
-  if (!nodeId) return null;
-  try {
-    const ids = nodeId.replace(/-/g, ':');
-    const res = await fetch(
-      `https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(ids)}&geometry=paths`,
-      { headers: { 'X-Figma-Token': token } }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const nodes = data.nodes || {};
-    const first = Object.values(nodes)[0];
-    if (!first?.document) return null;
-    const doc   = first.document;
-    const style = doc.style || {};
-
-    return {
-      name: doc.name || '',
-      fontSize:     style.fontSize,
-      fontWeight:   style.fontWeight,
-      fontFamily:   style.fontFamily,
-      fills:        doc.fills,
-      strokes:      doc.strokes,
-      cornerRadius: doc.cornerRadius,
-      paddingTop:    doc.paddingTop,
-      paddingRight:  doc.paddingRight,
-      paddingBottom: doc.paddingBottom,
-      paddingLeft:   doc.paddingLeft,
-      itemSpacing:  doc.itemSpacing,
-      width:        doc.absoluteBoundingBox?.width,
-      height:       doc.absoluteBoundingBox?.height,
-    };
-  } catch {
-    return null;
-  }
-}
-
 function sendStepUpdate(tabId, step) {
   chrome.storage.session.set({ compareStep: step }).catch(() => {});
   return Promise.resolve();
 }
 
-async function fetchFigmaImage(token, fileKey, nodeId) {
-  let endpoint = `https://api.figma.com/v1/images/${fileKey}?format=png&scale=2`;
-  if (nodeId) {
-    endpoint += `&ids=${encodeURIComponent(nodeId)}`;
-  }
-
-  const res = await fetch(endpoint, {
-    headers: { 'X-Figma-Token': token },
-  });
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`Figma API 错误 ${res.status}: ${body.slice(0, 120)}`);
-  }
-
-  const data = await res.json();
-
-  if (data.err) throw new Error(`Figma API: ${data.err}`);
-
-  const images = data.images || {};
-  const urls   = Object.values(images);
-  if (!urls.length) throw new Error('Figma API 未返回图片，请检查链接和 Token');
-
-  return urls[0];
-}
-
-async function fetchImageAsDataUrl(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`图片下载失败: ${res.status}`);
-  const arrayBuf = await res.arrayBuffer();
-  const bytes = new Uint8Array(arrayBuf);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  const b64 = btoa(binary);
-  const mime = res.headers.get('content-type') || 'image/png';
-  return `data:${mime};base64,${b64}`;
-}
-
 async function notifyCompareReady(payload) {
-  const { screenshotDataUrl, figmaImageDataUrl, pageInfo, fileKey, nodeId, pageStyles, figmaStyles } = payload;
-
-  const meta = { pageInfo, fileKey, nodeId, pageStyles, figmaStyles };
+  const { screenshotDataUrl, pageInfo, pageStyles } = payload;
+  const meta = { pageInfo, pageStyles };
 
   try {
     await chrome.storage.session.set({ compareMeta: meta });
-    console.log('[bg] session meta saved');
   } catch(e) {
     console.error('[bg] session.set failed:', e);
   }
 
   try {
-    await storeImagesInIDB(screenshotDataUrl, figmaImageDataUrl);
-    console.log('[bg] IDB images saved');
+    await storeImagesInIDB(screenshotDataUrl);
   } catch(e) {
     console.error('[bg] IDB save failed:', e);
   }
@@ -201,18 +105,14 @@ async function notifyCompareReady(payload) {
   await chrome.tabs.create({ url, active: true });
 }
 
-function storeImagesInIDB(screenshotDataUrl, figmaImageDataUrl) {
+function storeImagesInIDB(screenshotDataUrl) {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open('css-inspector', 1);
-    req.onupgradeneeded = e => {
-      e.target.result.createObjectStore('images');
-    };
+    req.onupgradeneeded = e => { e.target.result.createObjectStore('images'); };
     req.onsuccess = e => {
       const db = e.target.result;
       const tx = db.transaction('images', 'readwrite');
-      const store = tx.objectStore('images');
-      store.put(screenshotDataUrl, 'screenshot');
-      store.put(figmaImageDataUrl, 'figma');
+      tx.objectStore('images').put(screenshotDataUrl, 'screenshot');
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror    = () => { db.close(); reject(tx.error); };
     };
