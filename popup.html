@@ -13,7 +13,7 @@
   html { background: var(--html-bg); }
 
   body {
-    width: 240px;
+    width: 280px;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 13px;
   }
@@ -213,6 +213,93 @@
   .legend-item + .legend-item { border-top: 1px solid var(--sep-sub); }
   .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
   .legend-item span { font-size: 12px; color: var(--legend-text); }
+
+  /* ── nav tabs (Inspector / Compare) ── */
+  .nav-tabs {
+    display: flex; gap: 0;
+    border-bottom: 1px solid var(--sep);
+  }
+  .nav-tab {
+    flex: 1; padding: 10px 0; border: none; background: transparent;
+    font-family: inherit; font-size: 12px; font-weight: 500;
+    color: var(--text3); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: color .15s, border-color .15s;
+  }
+  .nav-tab.active { color: var(--text); border-bottom-color: #FF3B30; }
+
+  /* ── compare panel ── */
+  .compare-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+
+  .input-group { display: flex; flex-direction: column; gap: 5px; }
+  .input-label { font-size: 10px; font-weight: 600; letter-spacing: 0.5px; color: var(--text4); text-transform: uppercase; }
+  .input-field {
+    background: var(--surface);
+    border: 1px solid var(--sep);
+    border-radius: 9px;
+    padding: 8px 11px;
+    font-family: inherit; font-size: 12px;
+    color: var(--text);
+    outline: none;
+    width: 100%;
+    transition: border-color .15s;
+  }
+  .input-field::placeholder { color: var(--text4); }
+  .input-field:focus { border-color: rgba(255,59,48,.5); }
+
+  .token-row { display: flex; gap: 6px; align-items: flex-end; }
+  .token-row .input-field { flex: 1; }
+  .token-toggle {
+    padding: 8px 9px; background: var(--surface); border: 1px solid var(--sep);
+    border-radius: 9px; cursor: pointer; color: var(--text3); font-size: 11px;
+    flex-shrink: 0; display: flex; align-items: center;
+    transition: color .15s;
+  }
+  .token-toggle:hover { color: var(--text); }
+
+  .compare-btn {
+    width: 100%; padding: 10px; border: none; border-radius: 10px;
+    background: linear-gradient(135deg, #FF2D55, #FF6B35);
+    color: #fff; font-family: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+    transition: opacity .15s, transform .1s;
+    box-shadow: 0 3px 12px rgba(255,45,85,.35);
+  }
+  .compare-btn:hover { opacity: .92; }
+  .compare-btn:active { transform: scale(.98); }
+  .compare-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* status / progress */
+  .compare-status {
+    font-size: 11px; color: var(--text3); text-align: center;
+    min-height: 16px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .compare-status.error { color: #FF3B30; }
+  .compare-status.success { color: #34C759; }
+
+  .spinner {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid var(--sep); border-top-color: var(--text3);
+    animation: spin .7s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* step indicator */
+  .steps { display: flex; flex-direction: column; gap: 4px; }
+  .step { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--text4); }
+  .step.done { color: var(--text3); }
+  .step.active { color: var(--text2); }
+  .step-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  .step.active .step-dot { background: #FF3B30; }
+  .step.done .step-dot { background: #34C759; }
+
+  /* info tip */
+  .info-tip {
+    background: var(--surface-s); border-radius: 9px; padding: 8px 11px;
+    font-size: 11px; color: var(--text3); line-height: 1.5;
+  }
+  .info-tip a { color: #FF3B30; text-decoration: none; }
+  .info-tip a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -240,7 +327,14 @@
   </label>
 </div>
 
-<div class="body">
+<!-- nav tabs -->
+<div class="nav-tabs">
+  <button class="nav-tab active" id="navInspector">检查器</button>
+  <button class="nav-tab" id="navCompare">设计对比</button>
+</div>
+
+<!-- inspector panel -->
+<div id="panelInspector" class="body">
 
   <div class="theme-tabs">
     <button class="tab" id="tabSystem">
@@ -294,7 +388,55 @@
     </div>
   </div>
 
-</div>
+</div><!-- /panelInspector -->
+
+<!-- compare panel -->
+<div id="panelCompare" class="compare-body" style="display:none">
+
+  <div class="input-group">
+    <div class="input-label">Figma 链接</div>
+    <input class="input-field" id="figmaUrl" type="url"
+      placeholder="figma.com/design/…" autocomplete="off" spellcheck="false"/>
+  </div>
+
+  <div class="input-group">
+    <div class="input-label">Personal Access Token</div>
+    <div class="token-row">
+      <input class="input-field" id="figmaToken" type="password"
+        placeholder="figd_…" autocomplete="off" spellcheck="false"/>
+      <button class="token-toggle" id="tokenToggle" title="显示/隐藏 Token">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <ellipse cx="7" cy="7" rx="6" ry="4"/>
+          <circle cx="7" cy="7" r="1.8"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="info-tip">
+    Token 仅存本地，用于读取 Figma 截图。
+    <a href="https://www.figma.com/developers/api#access-tokens" target="_blank">如何获取 →</a>
+  </div>
+
+  <button class="compare-btn" id="compareBtn">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="1" y="3" width="5" height="8" rx="1"/>
+      <rect x="8" y="3" width="5" height="8" rx="1"/>
+      <line x1="6.5" y1="7" x2="7.5" y2="7"/>
+    </svg>
+    生成对比文档
+  </button>
+
+  <div class="steps" id="compareSteps" style="display:none">
+    <div class="step" id="step1"><div class="step-dot"></div>截取当前页面</div>
+    <div class="step" id="step2"><div class="step-dot"></div>获取 Figma 设计稿</div>
+    <div class="step" id="step3"><div class="step-dot"></div>保存对比数据到本地</div>
+  </div>
+
+  <div class="compare-status" id="compareStatus"></div>
+
+</div><!-- /panelCompare -->
+
 </div>
 
 <script src="popup.js"></script>

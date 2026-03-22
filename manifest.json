@@ -36,6 +36,9 @@
       "run_at": "document_idle"
     }
   ],
-  "permissions": ["storage", "activeTab", "scripting", "tabs"],
-  "host_permissions": ["<all_urls>"]
+  "permissions": ["storage", "activeTab", "scripting", "tabs", "downloads"],
+  "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [
+    { "resources": ["report.html"], "matches": ["<all_urls>"] }
+  ]
 }
