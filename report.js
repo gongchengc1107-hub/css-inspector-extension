@@ -4,6 +4,7 @@ let _annotations = [];
 let _pageElems = [];
 let _figmaRows = [];
 let _figmaValueIndex = {};
+let _pageTokens = {};
 
 function esc(v) {
   if (v === null || v === undefined || v === '') return '—';
@@ -21,7 +22,6 @@ function buildPageRows(elems) {
   const PROP_MAP = {
     fontSize:        { label:'font-size',     fmt: v => v },
     fontWeight:      { label:'font-weight',   fmt: v => v },
-    fontFamily:      { label:'font-family',   fmt: v => v.split(',')[0].trim().replace(/['"]/g,'') },
     color:           { label:'color',         fmt: v => cssColorToHex(v) },
     backgroundColor: { label:'background',    fmt: v => v === 'rgba(0, 0, 0, 0)' ? '' : cssColorToHex(v) },
     borderRadius:    { label:'border-radius', fmt: v => v === '0px' ? '' : v },
@@ -45,41 +45,61 @@ function buildPageRows(elems) {
 }
 function buildAnnotations(pageElems, figmaVI) {
   figmaVI = figmaVI || {};
-  const byRect = new Map();
+  const candidates = [];
+
   for (const el of (pageElems || [])) {
     if (!el.rect) continue;
-    const key = el.name;
-    if (!byRect.has(key)) {
-      const s = el.styles;
-      const diffLines = [];
-      const okLines   = [];
+    const s = el.styles;
+    const diffLines = [];
 
-      function checkLine(label, rawVal, prop) {
-        if (!rawVal || rawVal === 'rgba(0, 0, 0, 0)') return;
-        const displayVal = (prop === 'color' || prop === 'backgroundColor')
-          ? cssColorToHex(rawVal) : rawVal;
-        const vals = figmaVI[prop] || [];
-        if (vals.length === 0) { okLines.push(label + ': ' + displayVal); return; }
-        const matched = vals.find(function(v) { return normalizeVal(v) === normalizeVal(displayVal); });
-        if (matched) okLines.push(label + ': ' + displayVal);
-        else diffLines.push(label + ': ' + displayVal);
-      }
-
-      checkLine('font-size',   s.fontSize,    'font-size');
-      checkLine('color',       s.color,       'color');
-      checkLine('weight',      s.fontWeight && s.fontWeight !== '400' ? s.fontWeight : '', 'font-weight');
-      checkLine('radius',      s.borderRadius && s.borderRadius !== '0px' ? s.borderRadius : '', 'border-radius');
-      if (s.paddingTop && s.paddingTop !== '0px') {
-        const padVal = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].join(' ');
-        checkLine('pad', padVal, 'padding');
-      }
-
-      const hasDiff  = diffLines.length > 0;
-      const lines    = hasDiff ? diffLines.concat(okLines) : okLines;
-      byRect.set(key, { rect: el.rect, elem: el.name, lines, hasDiff });
+    function checkLine(label, rawVal, prop) {
+      if (!rawVal || rawVal === 'rgba(0, 0, 0, 0)') return;
+      const displayVal = (prop === 'color' || prop === 'backgroundColor')
+        ? cssColorToHex(rawVal) : rawVal;
+      const vals = figmaVI[prop] || [];
+      if (!vals.length) return;
+      const matched = vals.find(function(v) { return normalizeVal(v) === normalizeVal(displayVal); });
+      if (!matched) diffLines.push(label + ': ' + displayVal);
     }
+
+    checkLine('font-size', s.fontSize,    'font-size');
+    checkLine('color',     s.color,       'color');
+    checkLine('weight',    s.fontWeight && s.fontWeight !== '400' ? s.fontWeight : '', 'font-weight');
+    checkLine('radius',    s.borderRadius && s.borderRadius !== '0px' ? s.borderRadius : '', 'border-radius');
+    if (s.paddingTop && s.paddingTop !== '0px') {
+      const padVal = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].join(' ');
+      checkLine('pad', padVal, 'padding');
+    }
+
+    if (!diffLines.length) continue;
+    candidates.push({ rect: el.rect, elem: el.name, lines: diffLines, score: diffLines.length });
   }
-  return [...byRect.values()];
+
+  candidates.sort(function(a, b) { return b.score - a.score; });
+
+  const MAX = 20;
+  const kept = [];
+  const OVERLAP_THRESH = 0.5;
+
+  for (const c of candidates) {
+    if (kept.length >= MAX) break;
+    const overlaps = kept.some(function(k) {
+      return rectOverlap(c.rect, k.rect) > OVERLAP_THRESH;
+    });
+    if (!overlaps) kept.push(c);
+  }
+
+  return kept.map(function(c) {
+    return { rect: c.rect, elem: c.elem, lines: c.lines.slice(0, 3), hasDiff: true };
+  });
+}
+
+function rectOverlap(a, b) {
+  const ix = Math.max(0, Math.min(a.x + a.width,  b.x + b.width)  - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  const inter = ix * iy;
+  const minArea = Math.min(a.width * a.height, b.width * b.height);
+  return minArea > 0 ? inter / minArea : 0;
 }
 
 function render(data) {
@@ -91,16 +111,16 @@ function render(data) {
   _pageElems = (pageStyles && pageStyles.rows) || (Array.isArray(pageStyles) ? pageStyles : []);
   _dpr       = (pageStyles && pageStyles.dpr)  || 1;
   _tabId     = (pageInfo && pageInfo.tabId) || null;
+  _pageTokens      = (pageStyles && pageStyles.pageTokens)   || {};
   _figmaRows       = (figmaStyles && figmaStyles.rows)       || [];
   _figmaValueIndex = (figmaStyles && figmaStyles.valueIndex) || {};
   _annotations = buildAnnotations(_pageElems, _figmaValueIndex);
 
-  const figmaRows  = (figmaStyles && figmaStyles.rows)       || [];
-  const figmaVI    = (figmaStyles && figmaStyles.valueIndex) || {};
-  const hasFigma   = figmaRows.length > 0;
+  const figmaVI  = _figmaValueIndex;
+  const hasFigma = _figmaRows.length > 0;
 
   const allPageRows  = buildPageRows(_pageElems);
-  const diffRowsHTML = buildDiffTableHTML(allPageRows, figmaVI, hasFigma, _annotations);
+  const diffRowsHTML = buildDiffTableHTML(allPageRows, figmaVI, hasFigma, _annotations, _pageTokens);
 
   const screenshotSection =
     '<div class="compare-cols">' +
@@ -112,8 +132,8 @@ function render(data) {
     '</div></div></div>';
 
   const tableHead = hasFigma
-    ? '<th style="width:140px">属性</th><th style="width:180px">元素</th><th>设计稿值</th><th>实现值</th><th style="width:32px"></th>'
-    : '<th style="width:140px">属性</th><th style="width:220px">元素</th><th>实现值</th><th style="width:32px"></th>';
+    ? '<th style="width:36px">#</th><th style="width:130px">属性</th><th style="width:160px">元素</th><th>设计稿值</th><th>实现值</th><th style="width:32px"></th>'
+    : '<th style="width:36px">#</th><th style="width:130px">属性</th><th style="width:200px">元素</th><th>实现值</th><th style="width:32px"></th>';
 
   document.title = 'CSS 走查报告 — ' + title;
   document.getElementById('app').innerHTML =
@@ -148,57 +168,63 @@ function render(data) {
   initLightbox();
 }
 
-function buildDiffTableHTML(pageRows, figmaVI, hasFigma, annotations) {
+function buildDiffTableHTML(pageRows, figmaVI, hasFigma, annotations, pageTokens) {
   const annMap = {};
   (annotations || []).forEach(function(ann, idx) {
-    annMap[ann.elem] = { num: idx + 1, hasDiff: ann.hasDiff };
+    annMap[ann.elem] = { num: idx + 1 };
   });
 
   const DEL_SVG = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">' +
     '<line x1="2" y1="2" x2="8" y2="8"/><line x1="8" y1="2" x2="2" y2="8"/></svg>';
 
-  function numBadge(elem) {
+  function numCell(elem) {
     const a = annMap[elem];
-    if (!a) return '';
-    return '<span class="ann-num ' + (a.hasDiff ? 'diff' : 'ok') + '">' + a.num + '</span>';
+    return '<td>' + (a ? '<span class="ann-num diff">' + a.num + '</span>' : '') + '</td>';
   }
 
   function delBtn(elem) {
-    return '<button class="del-btn" data-elem="' + elem.replace(/"/g,'&quot;') + '" title="删除标记">' + DEL_SVG + '</button>';
+    return '<button class="del-btn" data-elem="' + elem.replace(/"/g, '&quot;') + '" title="删除标记">' + DEL_SVG + '</button>';
   }
 
-  if (!pageRows.length) {
-    const cols = hasFigma ? 5 : 4;
-    return '<tr><td colspan="' + cols + '" style="text-align:center;color:var(--text3);padding:24px">未检测到页面元素数据</td></tr>';
+  const COLS_NO_FIGMA = 5;
+  const COLS_FIGMA    = 6;
+
+  if (!pageRows.length && !hasFigma) {
+    return '<tr><td colspan="' + COLS_NO_FIGMA + '" style="text-align:center;color:var(--text3);padding:24px">未检测到页面元素数据</td></tr>';
   }
 
   if (!hasFigma) {
     return pageRows.map(function(r, i) {
       return '<tr class="' + (i%2===0?'even':'') + '">' +
+        numCell(r.elem) +
         '<td class="prop">' + esc(r.prop) + '</td>' +
-        '<td>' + numBadge(r.elem) + esc(r.elem) + '</td>' +
+        '<td>' + esc(r.elem) + '</td>' +
         '<td class="' + (r.val?'':'empty') + '">' + esc(r.val) + '</td>' +
         '<td class="del-cell">' + delBtn(r.elem) + '</td>' +
         '</tr>';
     }).join('');
   }
 
-  const diffOnly = pageRows.filter(function(r) {
+  const annotatedElems = new Set(Object.keys(annMap));
+
+  const diffRows = pageRows.filter(function(r) {
+    if (!annotatedElems.has(r.elem)) return false;
     const vals = figmaVI[r.prop] || [];
     if (!vals.length) return false;
     return !vals.find(function(v) { return normalizeVal(v) === normalizeVal(r.val); });
   });
 
-  if (!diffOnly.length) {
-    return '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:24px">✓ 所有已检测属性与设计稿一致</td></tr>';
+  if (!diffRows.length) {
+    return '<tr><td colspan="' + COLS_FIGMA + '" style="text-align:center;color:var(--text3);padding:24px">✓ 标注元素的属性与设计稿一致</td></tr>';
   }
 
-  return diffOnly.map(function(r, i) {
+  return diffRows.map(function(r, i) {
     const figmaVals = figmaVI[r.prop] || [];
     const designVal = figmaVals.length ? figmaVals[0] : null;
     return '<tr class="' + (i%2===0?'even':'') + '">' +
+      numCell(r.elem) +
       '<td class="prop">' + esc(r.prop) + '</td>' +
-      '<td>' + numBadge(r.elem) + esc(r.elem) + '</td>' +
+      '<td>' + esc(r.elem) + '</td>' +
       '<td class="' + (designVal ? '' : 'empty') + '">' + esc(designVal || '—') + '</td>' +
       '<td class="has-diff">' + esc(r.val) + '</td>' +
       '<td class="del-cell">' + delBtn(r.elem) + '</td>' +
@@ -300,11 +326,10 @@ function removeElem(elemName) {
 function rebuildTable() {
   const tbody = document.getElementById('diffBody');
   if (!tbody) return;
-  const thCount  = tbody.closest('table').querySelectorAll('thead th').length;
-  const hasFigma = thCount === 5;
+  const hasFigma = !!_figmaRows.length;
   const figmaVI  = hasFigma ? _figmaValueIndex : {};
   const allRows  = buildPageRows(_pageElems);
-  tbody.innerHTML = buildDiffTableHTML(allRows, figmaVI, hasFigma, _annotations);
+  tbody.innerHTML = buildDiffTableHTML(allRows, figmaVI, hasFigma, _annotations, _pageTokens);
   bindDelBtns();
 }
 

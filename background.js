@@ -77,9 +77,13 @@ async function fetchFigmaStyles(figmaUrl, token) {
     fontSize:        new Set(),
     fontWeight:      new Set(),
     fontFamily:      new Set(),
+    lineHeight:      new Set(),
+    letterSpacing:   new Set(),
     color:           new Set(),
     backgroundColor: new Set(),
     borderRadius:    new Set(),
+    borderWidth:     new Set(),
+    borderColor:     new Set(),
     paddingTop:      new Set(),
     paddingRight:    new Set(),
     paddingBottom:   new Set(),
@@ -102,24 +106,31 @@ function collectFigmaValues(node, out, depth) {
   if (!node || depth > 10) return;
 
   const st = node.style || {};
-  if (st.fontSize)   out.fontSize.add(Math.round(st.fontSize) + 'px');
-  if (st.fontWeight) out.fontWeight.add(String(st.fontWeight));
-  if (st.fontFamily) out.fontFamily.add(st.fontFamily.split(',')[0].trim().replace(/['"]/g,''));
+  if (st.fontSize)      out.fontSize.add(Math.round(st.fontSize) + 'px');
+  if (st.fontWeight)    out.fontWeight.add(String(st.fontWeight));
+  if (st.fontFamily)    out.fontFamily.add(st.fontFamily.split(',')[0].trim().replace(/['"]/g,''));
+  if (st.lineHeightPx)  out.lineHeight.add(Math.round(st.lineHeightPx) + 'px');
+  if (st.letterSpacing) out.letterSpacing.add(st.letterSpacing + 'px');
 
   const fills = node.fills || [];
   const solidFill = fills.find(f => f.type === 'SOLID' && f.visible !== false);
   if (solidFill) {
     const hex = figmaColorToHex(solidFill.color, solidFill.opacity);
-    if (node.type === 'TEXT') out.color.add(hex);
-    else out.backgroundColor.add(hex);
+    out.color.add(hex);
+    out.backgroundColor.add(hex);
   }
 
+  const strokes = node.strokes || [];
+  const solidStroke = strokes.find(s => s.type === 'SOLID' && s.visible !== false);
+  if (solidStroke) out.borderColor.add(figmaColorToHex(solidStroke.color, solidStroke.opacity));
+  if (node.strokeWeight) out.borderWidth.add(node.strokeWeight + 'px');
+
   if (node.cornerRadius) out.borderRadius.add(Math.round(node.cornerRadius) + 'px');
-  if (node.paddingTop    != null) out.paddingTop.add(node.paddingTop    + 'px');
-  if (node.paddingRight  != null) out.paddingRight.add(node.paddingRight  + 'px');
-  if (node.paddingBottom != null) out.paddingBottom.add(node.paddingBottom + 'px');
-  if (node.paddingLeft   != null) out.paddingLeft.add(node.paddingLeft   + 'px');
-  if (node.itemSpacing)  out.gap.add(Math.round(node.itemSpacing) + 'px');
+  if (node.paddingTop    != null && node.paddingTop    > 0) out.paddingTop.add(node.paddingTop    + 'px');
+  if (node.paddingRight  != null && node.paddingRight  > 0) out.paddingRight.add(node.paddingRight  + 'px');
+  if (node.paddingBottom != null && node.paddingBottom > 0) out.paddingBottom.add(node.paddingBottom + 'px');
+  if (node.paddingLeft   != null && node.paddingLeft   > 0) out.paddingLeft.add(node.paddingLeft   + 'px');
+  if (node.itemSpacing   > 0) out.gap.add(Math.round(node.itemSpacing) + 'px');
 
   if (node.children) {
     for (const child of node.children) collectFigmaValues(child, out, depth + 1);
@@ -131,9 +142,13 @@ function buildValueIndex(styleValues) {
     fontSize:        'font-size',
     fontWeight:      'font-weight',
     fontFamily:      'font-family',
+    lineHeight:      'line-height',
+    letterSpacing:   'letter-spacing',
     color:           'color',
     backgroundColor: 'background',
     borderRadius:    'border-radius',
+    borderWidth:     'border-width',
+    borderColor:     'border-color',
     gap:             'gap',
   };
   const index = {};
@@ -194,36 +209,62 @@ async function collectPageStyles(tabId) {
       func: () => {
         const PROPS = ['fontSize','fontWeight','fontFamily','color','backgroundColor',
                        'borderRadius','paddingTop','paddingRight','paddingBottom','paddingLeft',
-                       'marginTop','marginRight','marginBottom','marginLeft','gap','width','height'];
-        const SELECTORS = ['h1','h2','h3','p','button','a','input',
-                           '[class*="card"]','[class*="btn"]','[class*="title"]','[class*="heading"]'];
-        const seen = new Set();
-        const rows = [];
+                       'gap','lineHeight','letterSpacing','borderWidth','borderColor','opacity'];
+        const dpr  = window.devicePixelRatio || 1;
+        const vw   = window.innerWidth;
+        const vh   = window.innerHeight;
 
-        for (const sel of SELECTORS) {
-          const el = document.querySelector(sel);
-          if (!el || seen.has(el)) continue;
-          seen.add(el);
-          const cs   = window.getComputedStyle(el);
-          const rect = el.getBoundingClientRect();
-          if (!rect.width || !rect.height) continue;
-          const tag  = el.tagName.toLowerCase();
-          const cls  = [...el.classList].slice(0, 2).map(c => '.' + c).join('') || '';
+        const seen     = new Set();
+        const seenName = new Set();
+        const rows     = [];
+        const tokenSets = {};
+        for (const p of PROPS) tokenSets[p] = new Set();
+
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (seen.has(node)) continue;
+          seen.add(node);
+
+          const rect = node.getBoundingClientRect();
+          if (rect.width < 1 || rect.height < 1) continue;
+          if (rect.right < 0 || rect.bottom < 0 || rect.left > vw || rect.top > vh) continue;
+
+          const cs = window.getComputedStyle(node);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+
+          const tag  = node.tagName.toLowerCase();
+          const cls  = [...node.classList].slice(0, 3).map(c => '.' + c).join('') || '';
+          const name = tag + cls;
+
+          if (seenName.has(name)) {
+            for (const p of PROPS) { const v = cs[p]; if (v) tokenSets[p].add(v); }
+            continue;
+          }
+          seenName.add(name);
+
           const styles = {};
-          for (const p of PROPS) styles[p] = cs[p];
+          for (const p of PROPS) {
+            const v = cs[p];
+            styles[p] = v;
+            if (v) tokenSets[p].add(v);
+          }
           rows.push({
-            name: `${tag}${cls}`,
+            name,
             styles,
             rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
           });
-          if (rows.length >= 12) break;
         }
-        return { rows, dpr: window.devicePixelRatio || 1 };
+
+        const pageTokens = {};
+        for (const [p, s] of Object.entries(tokenSets)) pageTokens[p] = [...s];
+
+        return { rows, dpr, pageTokens };
       },
     });
-    return results?.[0]?.result || { rows: [], dpr: 1 };
+    return results?.[0]?.result || { rows: [], dpr: 1, pageTokens: {} };
   } catch {
-    return { rows: [], dpr: 1 };
+    return { rows: [], dpr: 1, pageTokens: {} };
   }
 }
 
