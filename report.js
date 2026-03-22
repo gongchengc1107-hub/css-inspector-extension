@@ -56,11 +56,10 @@ function buildAnnotations(pageElems) {
 }
 
 function render(data) {
-  const { screenshotDataUrl, pageInfo, fileKey, nodeId, pageStyles } = data;
+  const { screenshotDataUrl, figmaImageDataUrl, pageInfo, pageStyles } = data;
   const title   = ((pageInfo && pageInfo.title) || 'Untitled').replace(/</g,'&lt;');
   const pageUrl = ((pageInfo && pageInfo.url)   || '');
   const dateStr = new Date().toLocaleString('zh-CN');
-  const figmaId = nodeId ? fileKey + ' / ' + nodeId : fileKey;
 
   const pageElems = (pageStyles && pageStyles.rows) || (Array.isArray(pageStyles) ? pageStyles : []);
   const dpr       = (pageStyles && pageStyles.dpr)  || 1;
@@ -78,30 +77,38 @@ function render(data) {
       ).join('')
     : '<tr><td colspan="3" style="text-align:center;color:var(--text3);padding:24px">未检测到页面元素数据</td></tr>';
 
-  document.title = 'CSS 走查报告 — ' + title;
+  const screenshotSection = figmaImageDataUrl
+    ? '<div class="compare-grid">' +
+      '<div class="compare-col">' +
+      '<div class="col-label"><div class="col-dot" style="background:#BF5AF2"></div>Figma 设计稿</div>' +
+      '<div class="img-wrap"><img src="' + figmaImageDataUrl + '" style="display:block;width:100%"/></div>' +
+      '</div>' +
+      '<div class="compare-col">' +
+      '<div class="col-label"><div class="col-dot" style="background:#30B0C7"></div>当前页面实现<span style="margin-left:auto;font-size:11px;color:var(--text3)">框 = 已检测元素</span></div>' +
+      '<div class="img-wrap" style="position:relative">' +
+      '<img id="screenImg" src="' + screenshotDataUrl + '" style="display:block;width:100%"/>' +
+      '<canvas id="annotateCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>' +
+      '</div></div></div>'
+    : '<div class="compare-cols">' +
+      '<div class="compare-col">' +
+      '<div class="col-label"><div class="col-dot" style="background:#30B0C7"></div>当前页面实现<span style="margin-left:auto;font-size:11px;color:var(--text3)">框 = 已检测元素</span></div>' +
+      '<div class="img-wrap" style="position:relative">' +
+      '<img id="screenImg" src="' + screenshotDataUrl + '" style="display:block;width:100%"/>' +
+      '<canvas id="annotateCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>' +
+      '</div></div></div>';
 
+  document.title = 'CSS 走查报告 — ' + title;
   document.getElementById('app').innerHTML =
     '<div class="header">' +
     '<div class="logo"><svg viewBox="0 0 18 18" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="14" height="14" rx="3"/><circle cx="9" cy="9" r="2.5"/><line x1="9" y1="2" x2="9" y2="4.5"/><line x1="9" y1="13.5" x2="9" y2="16"/><line x1="2" y1="9" x2="4.5" y2="9"/><line x1="13.5" y1="9" x2="16" y2="9"/></svg></div>' +
     '<div class="header-text"><h1>CSS 走查报告</h1><p>' + title + '</p></div>' +
     '</div>' +
-
     '<div class="meta-bar">' +
     '<span>📅 ' + dateStr + '</span>' +
     '<span>🔗 <a href="' + pageUrl + '" target="_blank">' + pageUrl.slice(0,80) + (pageUrl.length>80?'…':'') + '</a></span>' +
     '</div>' +
-
-    '<div class="section-label">页面截图</div>' +
-    '<div class="compare-cols">' +
-    '<div class="compare-col">' +
-    '<div class="col-label"><div class="col-dot" style="background:#30B0C7"></div>当前页面实现<span style="margin-left:auto;font-size:11px;color:var(--text3)">框 = 已检测元素</span></div>' +
-    '<div class="img-wrap" style="position:relative">' +
-    '<img id="screenImg" src="' + screenshotDataUrl + '" style="display:block;width:100%"/>' +
-    '<canvas id="annotateCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>' +
-    '</div>' +
-    '</div>' +
-    '</div>' +
-
+    '<div class="section-label">' + (figmaImageDataUrl ? '并排对比' : '页面截图') + '</div>' +
+    screenshotSection +
     '<div class="diff-section">' +
     '<div class="section-label">CSS 元素属性</div>' +
     '<p class="hint">蓝框 = 已扫描元素，气泡显示实测 CSS 值</p>' +
@@ -109,7 +116,6 @@ function render(data) {
     '<th style="width:160px">属性</th><th style="width:220px">元素</th><th>实现值</th>' +
     '</tr></thead><tbody id="diffBody">' + diffRowsHTML + '</tbody></table>' +
     '</div>' +
-
     '<div class="export-bar">' +
     '<button class="export-btn" id="btnExport">导出 PDF</button>' +
     '<button class="secondary-btn" id="btnCopy">复制表格数据</button>' +
@@ -117,7 +123,6 @@ function render(data) {
 
   document.getElementById('btnExport').addEventListener('click', () => window.print());
   document.getElementById('btnCopy').addEventListener('click', copyTable);
-
   drawAnnotations(annotations, dpr);
 }
 
@@ -200,8 +205,8 @@ chrome.storage.session.get('compareMeta', function(result) {
     return;
   }
   const meta = result.compareMeta;
-  loadImagesFromIDB(function(screenshotDataUrl) {
-    render(Object.assign({ screenshotDataUrl }, meta));
+  loadImagesFromIDB(function(screenshotDataUrl, figmaImageDataUrl) {
+    render(Object.assign({ screenshotDataUrl, figmaImageDataUrl }, meta));
   });
 });
 
@@ -211,9 +216,14 @@ function loadImagesFromIDB(cb) {
   req.onsuccess = e => {
     const db = e.target.result;
     const tx = db.transaction('images', 'readonly');
-    const r1 = tx.objectStore('images').get('screenshot');
-    r1.onsuccess = () => { db.close(); cb(r1.result); };
-    tx.onerror   = () => {
+    const store = tx.objectStore('images');
+    const r1 = store.get('screenshot');
+    const r2 = store.get('figma');
+    let screenshot, figma, count = 0;
+    function done() { if (++count === 2) { db.close(); cb(screenshot, figma || null); } }
+    r1.onsuccess = () => { screenshot = r1.result; done(); };
+    r2.onsuccess = () => { figma = r2.result; done(); };
+    tx.onerror = () => {
       db.close();
       document.getElementById('app').innerHTML = '<div class="loading">图片加载失败: ' + tx.error + '</div>';
     };

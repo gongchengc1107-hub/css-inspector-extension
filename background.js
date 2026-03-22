@@ -23,21 +23,60 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 });
 
-async function handleCompare() {
+async function handleCompare({ figmaUrl }) {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tabs[0]) throw new Error('未找到当前标签页');
 
   await sendStepUpdate(tabs[0].id, 1);
   const screenshotDataUrl = await chrome.tabs.captureVisibleTab(tabs[0].windowId, { format: 'png' });
-
-  await sendStepUpdate(tabs[0].id, 2);
   const pageStyles = await collectPageStyles(tabs[0].id);
+  const pageInfo   = { url: tabs[0].url, title: tabs[0].title };
+
+  let figmaImageDataUrl = null;
+  if (figmaUrl && figmaUrl.trim()) {
+    await sendStepUpdate(tabs[0].id, 2);
+    figmaImageDataUrl = await captureFigmaEmbed(figmaUrl.trim());
+  }
 
   await sendStepUpdate(tabs[0].id, 3);
-  const pageInfo = { url: tabs[0].url, title: tabs[0].title };
-
-  await notifyCompareReady({ screenshotDataUrl, pageInfo, pageStyles });
+  await notifyCompareReady({ screenshotDataUrl, figmaImageDataUrl, pageInfo, pageStyles });
   return { ok: true };
+}
+
+async function captureFigmaEmbed(figmaUrl) {
+  const embedUrl = 'https://www.figma.com/embed?embed_host=share&url=' + encodeURIComponent(figmaUrl);
+  let figmaTab;
+  try {
+    figmaTab = await chrome.tabs.create({ url: embedUrl, active: false });
+    await waitForTabLoad(figmaTab.id, 12000);
+    await sleep(3000);
+    const dataUrl = await chrome.tabs.captureVisibleTab(figmaTab.windowId, { format: 'png' });
+    return dataUrl;
+  } catch(e) {
+    return null;
+  } finally {
+    if (figmaTab) chrome.tabs.remove(figmaTab.id).catch(() => {});
+  }
+}
+
+function waitForTabLoad(tabId, timeout) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    }, timeout);
+    function listener(id, info) {
+      if (id !== tabId || info.status !== 'complete') return;
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    }
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 async function collectPageStyles(tabId) {
@@ -86,33 +125,30 @@ function sendStepUpdate(tabId, step) {
 }
 
 async function notifyCompareReady(payload) {
-  const { screenshotDataUrl, pageInfo, pageStyles } = payload;
-  const meta = { pageInfo, pageStyles };
+  const { screenshotDataUrl, figmaImageDataUrl, pageInfo, pageStyles } = payload;
+  const meta = { pageInfo, pageStyles, hasFigma: !!figmaImageDataUrl };
 
-  try {
-    await chrome.storage.session.set({ compareMeta: meta });
-  } catch(e) {
-    console.error('[bg] session.set failed:', e);
-  }
+  try { await chrome.storage.session.set({ compareMeta: meta }); }
+  catch(e) { console.error('[bg] session.set failed:', e); }
 
-  try {
-    await storeImagesInIDB(screenshotDataUrl);
-  } catch(e) {
-    console.error('[bg] IDB save failed:', e);
-  }
+  try { await storeImagesInIDB(screenshotDataUrl, figmaImageDataUrl); }
+  catch(e) { console.error('[bg] IDB save failed:', e); }
 
   const url = chrome.runtime.getURL('report.html');
   await chrome.tabs.create({ url, active: true });
 }
 
-function storeImagesInIDB(screenshotDataUrl) {
+function storeImagesInIDB(screenshotDataUrl, figmaImageDataUrl) {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open('css-inspector', 1);
     req.onupgradeneeded = e => { e.target.result.createObjectStore('images'); };
     req.onsuccess = e => {
       const db = e.target.result;
       const tx = db.transaction('images', 'readwrite');
-      tx.objectStore('images').put(screenshotDataUrl, 'screenshot');
+      const store = tx.objectStore('images');
+      store.put(screenshotDataUrl, 'screenshot');
+      if (figmaImageDataUrl) store.put(figmaImageDataUrl, 'figma');
+      else store.delete('figma');
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror    = () => { db.close(); reject(tx.error); };
     };

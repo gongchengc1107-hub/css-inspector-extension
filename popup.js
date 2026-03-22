@@ -4,6 +4,7 @@ const tabDark   = document.getElementById('tabDark');
 const tabSystem = document.getElementById('tabSystem');
 const compareBtn    = document.getElementById('compareBtn');
 const compareStatus = document.getElementById('compareStatus');
+const figmaUrlInput = document.getElementById('figmaUrl');
 
 function setUI(on) { toggle.checked = on; }
 
@@ -17,9 +18,10 @@ function applyTheme(theme) {
   tabSystem.classList.toggle('active', theme === 'system');
 }
 
-chrome.storage.local.get(['inspectorOn', 'theme'], ({ inspectorOn, theme }) => {
+chrome.storage.local.get(['inspectorOn', 'theme', 'figmaUrl'], ({ inspectorOn, theme, figmaUrl }) => {
   setUI(!!inspectorOn);
   applyTheme(theme || 'system');
+  if (figmaUrl) figmaUrlInput.value = figmaUrl;
 });
 
 toggle.addEventListener('change', () => {
@@ -51,12 +53,17 @@ tabLight.addEventListener('click',  () => switchTheme('light'));
 tabDark.addEventListener('click',   () => switchTheme('dark'));
 tabSystem.addEventListener('click', () => switchTheme('system'));
 
+figmaUrlInput.addEventListener('change', () => {
+  chrome.storage.local.set({ figmaUrl: figmaUrlInput.value.trim() });
+});
+
 compareBtn.addEventListener('click', async () => {
+  const figmaUrl = figmaUrlInput.value.trim();
   compareBtn.disabled = true;
   compareStatus.textContent = '正在生成…';
   compareStatus.className = 'compare-status';
   try {
-    const result = await chrome.runtime.sendMessage({ action: 'startCompare' });
+    const result = await chrome.runtime.sendMessage({ action: 'startCompare', figmaUrl });
     if (result && result.error) throw new Error(result.error);
     compareStatus.textContent = '报告已生成 ✓';
     compareStatus.className = 'compare-status success';
