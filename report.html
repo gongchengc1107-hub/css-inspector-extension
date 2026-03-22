@@ -36,6 +36,58 @@
   .img-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; position: relative; }
   .img-wrap img { display: block; width: 100%; }
   .img-label { position: absolute; bottom: 10px; right: 10px; font-size: 10px; color: var(--text3); background: rgba(0,0,0,0.5); padding: 2px 8px; border-radius: 6px; }
+  .img-zoom-btn {
+    position: absolute; top: 8px; right: 8px;
+    width: 28px; height: 28px; border-radius: 7px;
+    background: rgba(14,15,16,0.7); border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(232,234,237,0.7); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity .15s, background .15s;
+    backdrop-filter: blur(4px); z-index: 2;
+  }
+  .img-zoom-btn svg { width: 13px; height: 13px; }
+  .img-wrap:hover .img-zoom-btn { opacity: 1; }
+  .img-zoom-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
+
+  .lightbox {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    background: rgba(0,0,0,0.88); backdrop-filter: blur(8px);
+    align-items: center; justify-content: center; padding: 24px;
+    cursor: zoom-out;
+  }
+  .lightbox.open { display: flex; }
+  .lb-inner {
+    position: relative; max-width: 100%; max-height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    animation: lbIn .18s ease; cursor: default;
+    border-radius: 8px; overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.7);
+  }
+  .lb-inner img {
+    display: block; max-width: 100%; max-height: calc(100vh - 48px);
+    object-fit: contain;
+  }
+  .lb-inner canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    cursor: crosshair;
+  }
+  .lb-hint {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    font-size: 11px; color: rgba(232,234,237,0.6);
+    background: rgba(14,15,16,0.72); padding: 3px 10px;
+    border-radius: 6px; pointer-events: none; white-space: nowrap;
+    backdrop-filter: blur(4px);
+  }
+  @keyframes lbIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+  .lb-close {
+    position: fixed; top: 16px; right: 20px;
+    width: 36px; height: 36px; border-radius: 50%;
+    background: rgba(255,255,255,0.1); border: none; cursor: pointer;
+    color: rgba(255,255,255,0.8); font-size: 20px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .15s;
+  }
+  .lb-close:hover { background: rgba(255,255,255,0.2); }
 
   .diff-section { margin-bottom: 48px; }
   .hint { font-size: 12px; color: var(--text3); margin-bottom: 12px; }
@@ -50,6 +102,25 @@
   .diff-table tbody td.prop { color: var(--text2); font-family: 'SF Mono', monospace; font-size: 12px; }
   .diff-table tbody td.empty { color: var(--text3); }
   .diff-table tbody td.has-diff { color: #FF6B35; font-weight: 600; }
+  .diff-table tbody td.del-cell { width: 32px; padding: 0 8px 0 0; text-align: right; }
+  .del-btn {
+    width: 22px; height: 22px; border-radius: 5px; border: none;
+    background: transparent; color: var(--text3); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity .15s, background .15s, color .15s;
+    vertical-align: middle;
+  }
+  .diff-table tbody tr:hover .del-btn { opacity: 1; }
+  .del-btn:hover { background: rgba(255,59,48,0.15); color: #FF3B30; }
+  .del-btn svg { width: 11px; height: 11px; pointer-events: none; }
+  .ann-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 4px;
+    font-size: 11px; font-weight: 700; font-family: -apple-system, sans-serif;
+    flex-shrink: 0; margin-right: 6px; vertical-align: middle;
+  }
+  .ann-num.diff { background: #FF6B35; color: #fff; }
+  .ann-num.ok   { background: #30B0C7; color: #fff; }
 
   .loading { display: flex; align-items: center; justify-content: center; height: 200px; color: var(--text3); font-size: 14px; gap: 10px; }
   .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .7s linear infinite; }
@@ -67,9 +138,17 @@
 </style>
 </head>
 <body>
+<div class="lightbox" id="lightbox">
+  <button class="lb-close" id="lbClose">✕</button>
+  <div class="lb-inner" id="lbInner">
+    <img id="lbImg" src="" alt=""/>
+    <canvas id="lbCanvas"></canvas>
+    <div class="lb-hint" id="lbHint">点击标记元素</div>
+  </div>
+</div>
 <div class="page" id="app">
   <div class="loading"><div class="spinner"></div> 正在加载对比数据…</div>
 </div>
 <script src="report.js"></script>
 </body>
-</html>function esc(v) {
+</html>

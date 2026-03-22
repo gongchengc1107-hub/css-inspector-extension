@@ -4,7 +4,9 @@ const tabDark   = document.getElementById('tabDark');
 const tabSystem = document.getElementById('tabSystem');
 const compareBtn    = document.getElementById('compareBtn');
 const compareStatus = document.getElementById('compareStatus');
-const figmaUrlInput = document.getElementById('figmaUrl');
+const figmaUrlInput   = document.getElementById('figmaUrl');
+const figmaTokenInput = document.getElementById('figmaToken');
+const tokenToggle     = document.getElementById('tokenToggle');
 
 function setUI(on) { toggle.checked = on; }
 
@@ -18,10 +20,11 @@ function applyTheme(theme) {
   tabSystem.classList.toggle('active', theme === 'system');
 }
 
-chrome.storage.local.get(['inspectorOn', 'theme', 'figmaUrl'], ({ inspectorOn, theme, figmaUrl }) => {
+chrome.storage.local.get(['inspectorOn', 'theme', 'figmaUrl', 'figmaToken'], ({ inspectorOn, theme, figmaUrl, figmaToken }) => {
   setUI(!!inspectorOn);
   applyTheme(theme || 'system');
-  if (figmaUrl) figmaUrlInput.value = figmaUrl;
+  if (figmaUrl)   figmaUrlInput.value   = figmaUrl;
+  if (figmaToken) figmaTokenInput.value = figmaToken;
 });
 
 toggle.addEventListener('change', () => {
@@ -57,13 +60,23 @@ figmaUrlInput.addEventListener('change', () => {
   chrome.storage.local.set({ figmaUrl: figmaUrlInput.value.trim() });
 });
 
+figmaTokenInput.addEventListener('change', () => {
+  chrome.storage.local.set({ figmaToken: figmaTokenInput.value.trim() });
+});
+
+tokenToggle.addEventListener('click', () => {
+  const isPassword = figmaTokenInput.type === 'password';
+  figmaTokenInput.type = isPassword ? 'text' : 'password';
+});
+
 compareBtn.addEventListener('click', async () => {
-  const figmaUrl = figmaUrlInput.value.trim();
+  const figmaUrl   = figmaUrlInput.value.trim();
+  const figmaToken = figmaTokenInput.value.trim();
   compareBtn.disabled = true;
   compareStatus.textContent = '正在生成…';
   compareStatus.className = 'compare-status';
   try {
-    const result = await chrome.runtime.sendMessage({ action: 'startCompare', figmaUrl });
+    const result = await chrome.runtime.sendMessage({ action: 'startCompare', figmaUrl, figmaToken });
     if (result && result.error) throw new Error(result.error);
     compareStatus.textContent = '报告已生成 ✓';
     compareStatus.className = 'compare-status success';

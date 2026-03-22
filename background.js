@@ -18,45 +18,153 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     handleCompare(msg).then(sendResponse).catch(err => sendResponse({ error: err.message }));
     return true;
   }
+  if (msg.action === 'inspectPoint') {
+    handleInspectPoint(msg).then(sendResponse).catch(err => sendResponse({ error: err.message }));
+    return true;
+  }
   if (msg.action === 'stepUpdate') {
     return false;
   }
 });
 
-async function handleCompare({ figmaUrl }) {
+async function handleCompare({ figmaUrl, figmaToken }) {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tabs[0]) throw new Error('未找到当前标签页');
 
   await sendStepUpdate(tabs[0].id, 1);
   const screenshotDataUrl = await chrome.tabs.captureVisibleTab(tabs[0].windowId, { format: 'png' });
   const pageStyles = await collectPageStyles(tabs[0].id);
-  const pageInfo   = { url: tabs[0].url, title: tabs[0].title };
+  const pageInfo   = { url: tabs[0].url, title: tabs[0].title, tabId: tabs[0].id };
 
-  let figmaImageDataUrl = null;
-  if (figmaUrl && figmaUrl.trim()) {
+  let figmaStyles = null;
+  if (figmaUrl && figmaUrl.trim() && figmaToken && figmaToken.trim()) {
     await sendStepUpdate(tabs[0].id, 2);
-    figmaImageDataUrl = await captureFigmaEmbed(figmaUrl.trim());
+    figmaStyles = await fetchFigmaStyles(figmaUrl.trim(), figmaToken.trim());
   }
 
   await sendStepUpdate(tabs[0].id, 3);
-  await notifyCompareReady({ screenshotDataUrl, figmaImageDataUrl, pageInfo, pageStyles });
+  await notifyCompareReady({ screenshotDataUrl, pageInfo, pageStyles, figmaStyles });
   return { ok: true };
 }
 
-async function captureFigmaEmbed(figmaUrl) {
-  const embedUrl = 'https://www.figma.com/embed?embed_host=share&url=' + encodeURIComponent(figmaUrl);
-  let figmaTab;
-  try {
-    figmaTab = await chrome.tabs.create({ url: embedUrl, active: false });
-    await waitForTabLoad(figmaTab.id, 12000);
-    await sleep(3000);
-    const dataUrl = await chrome.tabs.captureVisibleTab(figmaTab.windowId, { format: 'png' });
-    return dataUrl;
-  } catch(e) {
-    return null;
-  } finally {
-    if (figmaTab) chrome.tabs.remove(figmaTab.id).catch(() => {});
+
+async function fetchFigmaStyles(figmaUrl, token) {
+  const fileKey  = parseFigmaFileKey(figmaUrl);
+  const nodeId   = parseFigmaNodeId(figmaUrl);
+  if (!fileKey) throw new Error('无法解析 Figma 文件 ID');
+
+  const headers = { 'X-Figma-Token': token };
+
+  const nodesParam = nodeId ? '?ids=' + encodeURIComponent(nodeId) : '';
+  const endpoint   = nodeId
+    ? 'https://api.figma.com/v1/files/' + fileKey + '/nodes' + nodesParam
+    : 'https://api.figma.com/v1/files/' + fileKey;
+
+  const resp = await fetch(endpoint, { headers });
+  if (!resp.ok) {
+    const txt = await resp.text().catch(() => '');
+    throw new Error('Figma API 错误 ' + resp.status + (txt ? ': ' + txt.slice(0, 120) : ''));
   }
+  const data = await resp.json();
+
+  const root = nodeId
+    ? data.nodes && data.nodes[Object.keys(data.nodes)[0]]?.document
+    : data.document;
+
+  if (!root) throw new Error('未找到 Figma 节点数据');
+
+  const styleValues = {
+    fontSize:        new Set(),
+    fontWeight:      new Set(),
+    fontFamily:      new Set(),
+    color:           new Set(),
+    backgroundColor: new Set(),
+    borderRadius:    new Set(),
+    paddingTop:      new Set(),
+    paddingRight:    new Set(),
+    paddingBottom:   new Set(),
+    paddingLeft:     new Set(),
+    gap:             new Set(),
+  };
+
+  collectFigmaValues(root, styleValues, 0);
+
+  const rows = [];
+  for (const [key, set] of Object.entries(styleValues)) {
+    for (const val of set) {
+      rows.push({ prop: key, val });
+    }
+  }
+  return { rows, valueIndex: buildValueIndex(styleValues) };
+}
+
+function collectFigmaValues(node, out, depth) {
+  if (!node || depth > 10) return;
+
+  const st = node.style || {};
+  if (st.fontSize)   out.fontSize.add(Math.round(st.fontSize) + 'px');
+  if (st.fontWeight) out.fontWeight.add(String(st.fontWeight));
+  if (st.fontFamily) out.fontFamily.add(st.fontFamily.split(',')[0].trim().replace(/['"]/g,''));
+
+  const fills = node.fills || [];
+  const solidFill = fills.find(f => f.type === 'SOLID' && f.visible !== false);
+  if (solidFill) {
+    const hex = figmaColorToHex(solidFill.color, solidFill.opacity);
+    if (node.type === 'TEXT') out.color.add(hex);
+    else out.backgroundColor.add(hex);
+  }
+
+  if (node.cornerRadius) out.borderRadius.add(Math.round(node.cornerRadius) + 'px');
+  if (node.paddingTop    != null) out.paddingTop.add(node.paddingTop    + 'px');
+  if (node.paddingRight  != null) out.paddingRight.add(node.paddingRight  + 'px');
+  if (node.paddingBottom != null) out.paddingBottom.add(node.paddingBottom + 'px');
+  if (node.paddingLeft   != null) out.paddingLeft.add(node.paddingLeft   + 'px');
+  if (node.itemSpacing)  out.gap.add(Math.round(node.itemSpacing) + 'px');
+
+  if (node.children) {
+    for (const child of node.children) collectFigmaValues(child, out, depth + 1);
+  }
+}
+
+function buildValueIndex(styleValues) {
+  const PROP_CSS = {
+    fontSize:        'font-size',
+    fontWeight:      'font-weight',
+    fontFamily:      'font-family',
+    color:           'color',
+    backgroundColor: 'background',
+    borderRadius:    'border-radius',
+    gap:             'gap',
+  };
+  const index = {};
+  for (const [key, cssProp] of Object.entries(PROP_CSS)) {
+    index[cssProp] = styleValues[key] ? [...styleValues[key]] : [];
+  }
+  const padKeys = ['paddingTop','paddingRight','paddingBottom','paddingLeft'];
+  const padSets = padKeys.map(k => styleValues[k] ? [...styleValues[k]] : []);
+  index['padding'] = [...new Set(padSets.flat())];
+  return index;
+}
+
+function parseFigmaFileKey(url) {
+  const m = url.match(/figma\.com\/(?:file|design)\/([A-Za-z0-9]+)/);
+  return m ? m[1] : null;
+}
+
+function parseFigmaNodeId(url) {
+  const m = url.match(/node-id=([^&]+)/);
+  if (!m) return null;
+  return decodeURIComponent(m[1]).replace(/-/g, ':');
+}
+
+function figmaColorToHex(c, opacity) {
+  if (!c) return '';
+  const r = Math.round((c.r || 0) * 255);
+  const g = Math.round((c.g || 0) * 255);
+  const b = Math.round((c.b || 0) * 255);
+  const a = opacity !== undefined ? opacity : (c.a !== undefined ? c.a : 1);
+  const hex = '#' + [r,g,b].map(v => v.toString(16).padStart(2,'0')).join('').toUpperCase();
+  return a < 0.99 ? 'rgba(' + r + ',' + g + ',' + b + ',' + +a.toFixed(2) + ')' : hex;
 }
 
 function waitForTabLoad(tabId, timeout) {
@@ -119,26 +227,60 @@ async function collectPageStyles(tabId) {
   }
 }
 
+async function handleInspectPoint({ tabId, x, y }) {
+  if (!tabId) throw new Error('缺少 tabId');
+  const results = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: (px, py) => {
+      const PROPS = ['fontSize','fontWeight','fontFamily','lineHeight','letterSpacing',
+                     'color','backgroundColor','borderRadius',
+                     'paddingTop','paddingRight','paddingBottom','paddingLeft',
+                     'marginTop','marginRight','marginBottom','marginLeft',
+                     'gap','width','height','display','flexDirection','alignItems',
+                     'justifyContent','borderWidth','borderColor','opacity'];
+      const el = document.elementFromPoint(px, py);
+      if (!el || el === document.documentElement || el === document.body) return null;
+      const cs   = window.getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const tag = el.tagName.toLowerCase();
+      const cls = [...el.classList].slice(0, 2).map(c => '.' + c).join('') || '';
+      const styles = {};
+      for (const p of PROPS) styles[p] = cs[p];
+      return {
+        name: `${tag}${cls}`,
+        styles,
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        dpr: window.devicePixelRatio || 1,
+      };
+    },
+    args: [x, y],
+  });
+  const result = results?.[0]?.result;
+  if (!result) throw new Error('未找到可检测的元素');
+  return { ok: true, element: result };
+}
+
 function sendStepUpdate(tabId, step) {
   chrome.storage.session.set({ compareStep: step }).catch(() => {});
   return Promise.resolve();
 }
 
 async function notifyCompareReady(payload) {
-  const { screenshotDataUrl, figmaImageDataUrl, pageInfo, pageStyles } = payload;
-  const meta = { pageInfo, pageStyles, hasFigma: !!figmaImageDataUrl };
+  const { screenshotDataUrl, pageInfo, pageStyles, figmaStyles } = payload;
+  const meta = { pageInfo, pageStyles, figmaStyles: figmaStyles || null };
 
   try { await chrome.storage.session.set({ compareMeta: meta }); }
   catch(e) { console.error('[bg] session.set failed:', e); }
 
-  try { await storeImagesInIDB(screenshotDataUrl, figmaImageDataUrl); }
+  try { await storeScreenshotInIDB(screenshotDataUrl); }
   catch(e) { console.error('[bg] IDB save failed:', e); }
 
   const url = chrome.runtime.getURL('report.html');
   await chrome.tabs.create({ url, active: true });
 }
 
-function storeImagesInIDB(screenshotDataUrl, figmaImageDataUrl) {
+function storeScreenshotInIDB(screenshotDataUrl) {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open('css-inspector', 1);
     req.onupgradeneeded = e => { e.target.result.createObjectStore('images'); };
@@ -147,8 +289,7 @@ function storeImagesInIDB(screenshotDataUrl, figmaImageDataUrl) {
       const tx = db.transaction('images', 'readwrite');
       const store = tx.objectStore('images');
       store.put(screenshotDataUrl, 'screenshot');
-      if (figmaImageDataUrl) store.put(figmaImageDataUrl, 'figma');
-      else store.delete('figma');
+      store.delete('figma');
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror    = () => { db.close(); reject(tx.error); };
     };

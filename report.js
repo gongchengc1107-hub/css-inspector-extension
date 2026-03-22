@@ -1,3 +1,10 @@
+let _dpr = 1;
+let _tabId = null;
+let _annotations = [];
+let _pageElems = [];
+let _figmaRows = [];
+let _figmaValueIndex = {};
+
 function esc(v) {
   if (v === null || v === undefined || v === '') return '—';
   return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -36,66 +43,77 @@ function buildPageRows(elems) {
   }
   return rows;
 }
-function buildAnnotations(pageElems) {
+function buildAnnotations(pageElems, figmaVI) {
+  figmaVI = figmaVI || {};
   const byRect = new Map();
   for (const el of (pageElems || [])) {
     if (!el.rect) continue;
     const key = el.name;
     if (!byRect.has(key)) {
-      const lines = [];
       const s = el.styles;
-      if (s.fontSize) lines.push('font-size: ' + s.fontSize);
-      if (s.color && s.color !== 'rgba(0, 0, 0, 0)') lines.push('color: ' + cssColorToHex(s.color));
-      if (s.fontWeight && s.fontWeight !== '400') lines.push('weight: ' + s.fontWeight);
-      if (s.borderRadius && s.borderRadius !== '0px') lines.push('radius: ' + s.borderRadius);
-      if (s.paddingTop && s.paddingTop !== '0px') lines.push('pad: ' + s.paddingTop + ' ' + s.paddingRight + ' ' + s.paddingBottom + ' ' + s.paddingLeft);
-      byRect.set(key, { rect: el.rect, elem: el.name, lines });
+      const diffLines = [];
+      const okLines   = [];
+
+      function checkLine(label, rawVal, prop) {
+        if (!rawVal || rawVal === 'rgba(0, 0, 0, 0)') return;
+        const displayVal = (prop === 'color' || prop === 'backgroundColor')
+          ? cssColorToHex(rawVal) : rawVal;
+        const vals = figmaVI[prop] || [];
+        if (vals.length === 0) { okLines.push(label + ': ' + displayVal); return; }
+        const matched = vals.find(function(v) { return normalizeVal(v) === normalizeVal(displayVal); });
+        if (matched) okLines.push(label + ': ' + displayVal);
+        else diffLines.push(label + ': ' + displayVal);
+      }
+
+      checkLine('font-size',   s.fontSize,    'font-size');
+      checkLine('color',       s.color,       'color');
+      checkLine('weight',      s.fontWeight && s.fontWeight !== '400' ? s.fontWeight : '', 'font-weight');
+      checkLine('radius',      s.borderRadius && s.borderRadius !== '0px' ? s.borderRadius : '', 'border-radius');
+      if (s.paddingTop && s.paddingTop !== '0px') {
+        const padVal = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].join(' ');
+        checkLine('pad', padVal, 'padding');
+      }
+
+      const hasDiff  = diffLines.length > 0;
+      const lines    = hasDiff ? diffLines.concat(okLines) : okLines;
+      byRect.set(key, { rect: el.rect, elem: el.name, lines, hasDiff });
     }
   }
   return [...byRect.values()];
 }
 
 function render(data) {
-  const { screenshotDataUrl, figmaImageDataUrl, pageInfo, pageStyles } = data;
+  const { screenshotDataUrl, pageInfo, pageStyles, figmaStyles } = data;
   const title   = ((pageInfo && pageInfo.title) || 'Untitled').replace(/</g,'&lt;');
   const pageUrl = ((pageInfo && pageInfo.url)   || '');
   const dateStr = new Date().toLocaleString('zh-CN');
 
-  const pageElems = (pageStyles && pageStyles.rows) || (Array.isArray(pageStyles) ? pageStyles : []);
-  const dpr       = (pageStyles && pageStyles.dpr)  || 1;
+  _pageElems = (pageStyles && pageStyles.rows) || (Array.isArray(pageStyles) ? pageStyles : []);
+  _dpr       = (pageStyles && pageStyles.dpr)  || 1;
+  _tabId     = (pageInfo && pageInfo.tabId) || null;
+  _figmaRows       = (figmaStyles && figmaStyles.rows)       || [];
+  _figmaValueIndex = (figmaStyles && figmaStyles.valueIndex) || {};
+  _annotations = buildAnnotations(_pageElems, _figmaValueIndex);
 
-  const allRows     = buildPageRows(pageElems);
-  const annotations = buildAnnotations(pageElems);
+  const figmaRows  = (figmaStyles && figmaStyles.rows)       || [];
+  const figmaVI    = (figmaStyles && figmaStyles.valueIndex) || {};
+  const hasFigma   = figmaRows.length > 0;
 
-  const diffRowsHTML = allRows.length
-    ? allRows.map((r, i) =>
-        '<tr class="' + (i%2===0?'even':'') + '">' +
-        '<td class="prop">' + esc(r.prop) + '</td>' +
-        '<td>' + esc(r.elem) + '</td>' +
-        '<td class="' + (r.val?'':'empty') + '">' + esc(r.val) + '</td>' +
-        '</tr>'
-      ).join('')
-    : '<tr><td colspan="3" style="text-align:center;color:var(--text3);padding:24px">未检测到页面元素数据</td></tr>';
+  const allPageRows  = buildPageRows(_pageElems);
+  const diffRowsHTML = buildDiffTableHTML(allPageRows, figmaVI, hasFigma, _annotations);
 
-  const screenshotSection = figmaImageDataUrl
-    ? '<div class="compare-grid">' +
-      '<div class="compare-col">' +
-      '<div class="col-label"><div class="col-dot" style="background:#BF5AF2"></div>Figma 设计稿</div>' +
-      '<div class="img-wrap"><img src="' + figmaImageDataUrl + '" style="display:block;width:100%"/></div>' +
-      '</div>' +
-      '<div class="compare-col">' +
-      '<div class="col-label"><div class="col-dot" style="background:#30B0C7"></div>当前页面实现<span style="margin-left:auto;font-size:11px;color:var(--text3)">框 = 已检测元素</span></div>' +
-      '<div class="img-wrap" style="position:relative">' +
-      '<img id="screenImg" src="' + screenshotDataUrl + '" style="display:block;width:100%"/>' +
-      '<canvas id="annotateCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>' +
-      '</div></div></div>'
-    : '<div class="compare-cols">' +
-      '<div class="compare-col">' +
-      '<div class="col-label"><div class="col-dot" style="background:#30B0C7"></div>当前页面实现<span style="margin-left:auto;font-size:11px;color:var(--text3)">框 = 已检测元素</span></div>' +
-      '<div class="img-wrap" style="position:relative">' +
-      '<img id="screenImg" src="' + screenshotDataUrl + '" style="display:block;width:100%"/>' +
-      '<canvas id="annotateCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>' +
-      '</div></div></div>';
+  const screenshotSection =
+    '<div class="compare-cols">' +
+    '<div class="compare-col">' +
+    '<div class="col-label"><div class="col-dot" style="background:#30B0C7"></div>当前页面截图<span style="margin-left:auto;font-size:11px;color:var(--text3)">框 = 已检测元素</span></div>' +
+    '<div class="img-wrap" style="position:relative">' +
+    '<img id="screenImg" src="' + screenshotDataUrl + '" style="display:block;width:100%"/>' +
+    '<canvas id="annotateCanvas" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas>' +
+    '</div></div></div>';
+
+  const tableHead = hasFigma
+    ? '<th style="width:140px">属性</th><th style="width:180px">元素</th><th>设计稿值</th><th>实现值</th><th style="width:32px"></th>'
+    : '<th style="width:140px">属性</th><th style="width:220px">元素</th><th>实现值</th><th style="width:32px"></th>';
 
   document.title = 'CSS 走查报告 — ' + title;
   document.getElementById('app').innerHTML =
@@ -106,15 +124,16 @@ function render(data) {
     '<div class="meta-bar">' +
     '<span>📅 ' + dateStr + '</span>' +
     '<span>🔗 <a href="' + pageUrl + '" target="_blank">' + pageUrl.slice(0,80) + (pageUrl.length>80?'…':'') + '</a></span>' +
+    (hasFigma ? '<span class="badge">已对比 Figma 样式</span>' : '') +
     '</div>' +
-    '<div class="section-label">' + (figmaImageDataUrl ? '并排对比' : '页面截图') + '</div>' +
+    '<div class="section-label">页面截图</div>' +
     screenshotSection +
     '<div class="diff-section">' +
-    '<div class="section-label">CSS 元素属性</div>' +
-    '<p class="hint">蓝框 = 已扫描元素，气泡显示实测 CSS 值</p>' +
-    '<table class="diff-table"><thead><tr>' +
-    '<th style="width:160px">属性</th><th style="width:220px">元素</th><th>实现值</th>' +
-    '</tr></thead><tbody id="diffBody">' + diffRowsHTML + '</tbody></table>' +
+    '<div class="section-label">CSS 元素属性' + (hasFigma ? ' — 设计稿 vs 实现' : '') + '</div>' +
+    '<p class="hint">' + (hasFigma
+      ? '<span style="color:#FF6B35">橙色框</span> = 与设计稿存在差异，<span style="color:#30B0C7">蓝色框</span> = 已扫描（无差异）'
+      : '蓝框 = 已扫描元素') + '</p>' +
+    '<table class="diff-table"><thead><tr>' + tableHead + '</tr></thead><tbody id="diffBody">' + diffRowsHTML + '</tbody></table>' +
     '</div>' +
     '<div class="export-bar">' +
     '<button class="export-btn" id="btnExport">导出 PDF</button>' +
@@ -123,7 +142,128 @@ function render(data) {
 
   document.getElementById('btnExport').addEventListener('click', () => window.print());
   document.getElementById('btnCopy').addEventListener('click', copyTable);
-  drawAnnotations(annotations, dpr);
+  bindDelBtns();
+  drawAnnotations(_annotations, _dpr);
+  if (_tabId) attachClickInspect();
+  initLightbox();
+}
+
+function buildDiffTableHTML(pageRows, figmaVI, hasFigma, annotations) {
+  const annMap = {};
+  (annotations || []).forEach(function(ann, idx) {
+    annMap[ann.elem] = { num: idx + 1, hasDiff: ann.hasDiff };
+  });
+
+  const DEL_SVG = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">' +
+    '<line x1="2" y1="2" x2="8" y2="8"/><line x1="8" y1="2" x2="2" y2="8"/></svg>';
+
+  function numBadge(elem) {
+    const a = annMap[elem];
+    if (!a) return '';
+    return '<span class="ann-num ' + (a.hasDiff ? 'diff' : 'ok') + '">' + a.num + '</span>';
+  }
+
+  function delBtn(elem) {
+    return '<button class="del-btn" data-elem="' + elem.replace(/"/g,'&quot;') + '" title="删除标记">' + DEL_SVG + '</button>';
+  }
+
+  if (!pageRows.length) {
+    const cols = hasFigma ? 5 : 4;
+    return '<tr><td colspan="' + cols + '" style="text-align:center;color:var(--text3);padding:24px">未检测到页面元素数据</td></tr>';
+  }
+
+  if (!hasFigma) {
+    return pageRows.map(function(r, i) {
+      return '<tr class="' + (i%2===0?'even':'') + '">' +
+        '<td class="prop">' + esc(r.prop) + '</td>' +
+        '<td>' + numBadge(r.elem) + esc(r.elem) + '</td>' +
+        '<td class="' + (r.val?'':'empty') + '">' + esc(r.val) + '</td>' +
+        '<td class="del-cell">' + delBtn(r.elem) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  const diffOnly = pageRows.filter(function(r) {
+    const vals = figmaVI[r.prop] || [];
+    if (!vals.length) return false;
+    return !vals.find(function(v) { return normalizeVal(v) === normalizeVal(r.val); });
+  });
+
+  if (!diffOnly.length) {
+    return '<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:24px">✓ 所有已检测属性与设计稿一致</td></tr>';
+  }
+
+  return diffOnly.map(function(r, i) {
+    const figmaVals = figmaVI[r.prop] || [];
+    const designVal = figmaVals.length ? figmaVals[0] : null;
+    return '<tr class="' + (i%2===0?'even':'') + '">' +
+      '<td class="prop">' + esc(r.prop) + '</td>' +
+      '<td>' + numBadge(r.elem) + esc(r.elem) + '</td>' +
+      '<td class="' + (designVal ? '' : 'empty') + '">' + esc(designVal || '—') + '</td>' +
+      '<td class="has-diff">' + esc(r.val) + '</td>' +
+      '<td class="del-cell">' + delBtn(r.elem) + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+function normalizeVal(v) {
+  if (!v) return '';
+  return v.toLowerCase().replace(/\s+/g,' ').trim();
+}
+
+function drawAnnotationsOnCtx(ctx, annotations, natW, natH, dpr) {
+  ctx.clearRect(0, 0, natW, natH);
+
+  annotations.forEach(function(ann, idx) {
+    const { x, y, width, height } = ann.rect;
+    const rx = x * dpr, ry = y * dpr;
+    const rw = width * dpr, rh = height * dpr;
+
+    const COL      = ann.hasDiff ? '#FF6B35' : '#30B0C7';
+    const COL_FILL = ann.hasDiff ? 'rgba(255,107,53,0.08)' : 'rgba(48,176,199,0.08)';
+    const COL_BDGE = ann.hasDiff ? 'rgba(255,107,53,0.7)'  : 'rgba(48,176,199,0.7)';
+    const COL_TEXT = ann.hasDiff ? '#ffb899' : '#aad4e5';
+
+    ctx.strokeStyle = COL; ctx.lineWidth = 2;
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.fillStyle = COL_FILL;
+    ctx.fillRect(rx, ry, rw, rh);
+
+    const displayLines = ann.lines.slice(0, 4);
+    if (!displayLines.length) return;
+
+    const BADGE_PAD = 8, LINE_H = 18;
+    const maxLen  = Math.max.apply(null, displayLines.map(function(l){ return l.length; }));
+    const BADGE_W = Math.min(maxLen * 6.5 + BADGE_PAD * 2, 400);
+    const BADGE_H = LINE_H * (displayLines.length + 1) + 8;
+    let bx = rx, by = ry - BADGE_H - 4;
+    if (by < 2)              by = ry + rh + 4;
+    if (by + BADGE_H > natH) by = Math.max(2, natH - BADGE_H - 2);
+    if (bx + BADGE_W > natW) bx = natW - BADGE_W - 4;
+    if (bx < 2)              bx = 2;
+
+    ctx.fillStyle = 'rgba(14,15,16,0.94)';
+    ctx.beginPath(); ctx.roundRect(bx, by, BADGE_W, BADGE_H, 5); ctx.fill();
+    ctx.strokeStyle = COL_BDGE;
+    ctx.lineWidth = 1; ctx.stroke();
+
+    ctx.font = 'bold 11px "SF Mono", Menlo, monospace';
+    ctx.fillStyle = COL;
+    ctx.fillText((idx+1) + '. ' + ann.elem, bx + BADGE_PAD, by + 14);
+
+    ctx.font = '11px "SF Mono", Menlo, monospace';
+    ctx.fillStyle = COL_TEXT;
+    displayLines.forEach(function(line, li) {
+      ctx.fillText(line, bx + BADGE_PAD, by + 14 + LINE_H * (li+1));
+    });
+
+    ctx.fillStyle = COL;
+    const numW = ctx.measureText(String(idx+1)).width + 8;
+    ctx.beginPath(); ctx.roundRect(rx+3, ry+3, numW, 16, 3); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px -apple-system, sans-serif';
+    ctx.fillText(String(idx+1), rx+7, ry+15);
+  });
 }
 
 function drawAnnotations(annotations, dpr) {
@@ -138,59 +278,43 @@ function drawAnnotations(annotations, dpr) {
     if (!natW || !natH) return;
     ac.width  = natW;
     ac.height = natH;
-    const scaleX = natW / (screenEl.offsetWidth  * dpr);
-    const scaleY = natH / (screenEl.offsetHeight * dpr);
-    actx.clearRect(0, 0, natW, natH);
-
-    annotations.forEach(function(ann, idx) {
-      const { x, y, width, height } = ann.rect;
-      const rx = x * dpr * scaleX, ry = y * dpr * scaleY;
-      const rw = width * dpr * scaleX, rh = height * dpr * scaleY;
-
-      actx.strokeStyle = '#30B0C7'; actx.lineWidth = 2;
-      actx.strokeRect(rx, ry, rw, rh);
-      actx.fillStyle = 'rgba(48,176,199,0.08)';
-      actx.fillRect(rx, ry, rw, rh);
-
-      const displayLines = ann.lines.slice(0, 4);
-      if (!displayLines.length) return;
-
-      const BADGE_PAD = 8, LINE_H = 18;
-      const maxLen  = Math.max.apply(null, displayLines.map(function(l){ return l.length; }));
-      const BADGE_W = Math.min(maxLen * 6.5 + BADGE_PAD * 2, 400);
-      const BADGE_H = LINE_H * (displayLines.length + 1) + 8;
-      let bx = rx, by = ry - BADGE_H - 4;
-      if (by < 2)              by = ry + rh + 4;
-      if (by + BADGE_H > natH) by = Math.max(2, natH - BADGE_H - 2);
-      if (bx + BADGE_W > natW) bx = natW - BADGE_W - 4;
-      if (bx < 2)              bx = 2;
-
-      actx.fillStyle = 'rgba(14,15,16,0.94)';
-      actx.beginPath(); actx.roundRect(bx, by, BADGE_W, BADGE_H, 5); actx.fill();
-      actx.strokeStyle = 'rgba(48,176,199,0.7)';
-      actx.lineWidth = 1; actx.stroke();
-
-      actx.font = 'bold 11px "SF Mono", Menlo, monospace';
-      actx.fillStyle = '#30B0C7';
-      actx.fillText((idx+1) + '. ' + ann.elem, bx + BADGE_PAD, by + 14);
-
-      actx.font = '11px "SF Mono", Menlo, monospace';
-      actx.fillStyle = '#aad4e5';
-      displayLines.forEach(function(line, li) {
-        actx.fillText(line, bx + BADGE_PAD, by + 14 + LINE_H * (li+1));
-      });
-
-      actx.fillStyle = '#30B0C7';
-      const numW = actx.measureText(String(idx+1)).width + 8;
-      actx.beginPath(); actx.roundRect(rx+3, ry+3, numW, 16, 3); actx.fill();
-      actx.fillStyle = '#fff';
-      actx.font = 'bold 12px -apple-system, sans-serif';
-      actx.fillText(String(idx+1), rx+7, ry+15);
-    });
+    drawAnnotationsOnCtx(actx, annotations, natW, natH, dpr);
   }
 
   if (screenEl.complete && screenEl.naturalWidth) { doDraw(); }
   else { screenEl.addEventListener('load', doDraw, { once: true }); }
+}
+
+function appendTableRows(elems, annotations) {
+  rebuildTable();
+  bindDelBtns();
+}
+
+function removeElem(elemName) {
+  _pageElems   = _pageElems.filter(function(p) { return p.name !== elemName; });
+  _annotations = buildAnnotations(_pageElems, _figmaValueIndex);
+  drawAnnotations(_annotations, _dpr);
+  rebuildTable();
+}
+
+function rebuildTable() {
+  const tbody = document.getElementById('diffBody');
+  if (!tbody) return;
+  const thCount  = tbody.closest('table').querySelectorAll('thead th').length;
+  const hasFigma = thCount === 5;
+  const figmaVI  = hasFigma ? _figmaValueIndex : {};
+  const allRows  = buildPageRows(_pageElems);
+  tbody.innerHTML = buildDiffTableHTML(allRows, figmaVI, hasFigma, _annotations);
+  bindDelBtns();
+}
+
+function bindDelBtns() {
+  document.querySelectorAll('.del-btn[data-elem]').forEach(function(btn) {
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      removeElem(btn.dataset.elem);
+    });
+  });
 }
 
 function copyTable() {
@@ -199,30 +323,99 @@ function copyTable() {
   navigator.clipboard.writeText('属性\t元素\t设计稿值\t实现值\t偏差\n' + tsv).then(() => alert('已复制到剪贴板'));
 }
 
+function attachClickInspect() {
+  const screenImg = document.getElementById('screenImg');
+  if (!screenImg) return;
+
+  const wrap = screenImg.closest('.img-wrap');
+  if (!wrap) return;
+
+  screenImg.style.cursor = 'crosshair';
+
+  let pickHint = document.getElementById('pickHint');
+  if (!pickHint) {
+    pickHint = document.createElement('div');
+    pickHint.id = 'pickHint';
+    pickHint.style.cssText =
+      'position:absolute;top:8px;left:8px;font-size:11px;color:rgba(232,234,237,0.7);' +
+      'background:rgba(14,15,16,0.75);padding:3px 9px;border-radius:6px;pointer-events:none;' +
+      'backdrop-filter:blur(6px);';
+    pickHint.textContent = '点击截图精确检测元素';
+    wrap.appendChild(pickHint);
+  }
+
+  screenImg.addEventListener('click', async function onImgClick(e) {
+    if (!screenImg.naturalWidth) return;
+
+    const ratioX = e.offsetX / screenImg.offsetWidth;
+    const ratioY = e.offsetY / screenImg.offsetHeight;
+    const pageX  = Math.round(ratioX * screenImg.naturalWidth  / _dpr);
+    const pageY  = Math.round(ratioY * screenImg.naturalHeight / _dpr);
+
+    const hit = _annotations.find(function(ann) {
+      const r = ann.rect;
+      return pageX >= r.x && pageX <= r.x + r.width &&
+             pageY >= r.y && pageY <= r.y + r.height;
+    });
+    if (hit) {
+      pickHint.textContent = '已删除: ' + hit.elem;
+      setTimeout(function() { pickHint.textContent = '点击截图精确检测元素'; }, 2000);
+      removeElem(hit.elem);
+      return;
+    }
+
+    pickHint.textContent = '检测中…';
+
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({ action: 'inspectPoint', tabId: _tabId, x: pageX, y: pageY });
+    } catch(err) {
+      pickHint.textContent = '发送失败: ' + (err.message || err);
+      setTimeout(() => { pickHint.textContent = '点击截图精确检测元素'; }, 2500);
+      return;
+    }
+
+    if (!res || res.error) {
+      pickHint.textContent = res ? res.error : '无响应';
+      setTimeout(() => { pickHint.textContent = '点击截图精确检测元素'; }, 2500);
+      return;
+    }
+
+    pickHint.textContent = '已检测: ' + res.element.name;
+    setTimeout(() => { pickHint.textContent = '点击截图精确检测元素'; }, 3000);
+
+    const el = res.element;
+    const alreadyInTable = _pageElems.some(p => p.name === el.name &&
+      p.rect.x === el.rect.x && p.rect.y === el.rect.y);
+    if (!alreadyInTable) {
+      _pageElems   = _pageElems.concat([el]);
+      _annotations = buildAnnotations(_pageElems, _figmaValueIndex);
+      drawAnnotations(_annotations, _dpr);
+      appendTableRows([el], _annotations);
+    }
+  });
+}
+
 chrome.storage.session.get('compareMeta', function(result) {
   if (!result || !result.compareMeta) {
     document.getElementById('app').innerHTML = '<div class="loading">未找到对比数据，请重新从扩展生成报告。</div>';
     return;
   }
   const meta = result.compareMeta;
-  loadImagesFromIDB(function(screenshotDataUrl, figmaImageDataUrl) {
-    render(Object.assign({ screenshotDataUrl, figmaImageDataUrl }, meta));
+  loadScreenshotFromIDB(function(screenshotDataUrl) {
+    render(Object.assign({ screenshotDataUrl }, meta));
   });
 });
 
-function loadImagesFromIDB(cb) {
+function loadScreenshotFromIDB(cb) {
   const req = indexedDB.open('css-inspector', 1);
   req.onupgradeneeded = e => { e.target.result.createObjectStore('images'); };
   req.onsuccess = e => {
-    const db = e.target.result;
-    const tx = db.transaction('images', 'readonly');
+    const db    = e.target.result;
+    const tx    = db.transaction('images', 'readonly');
     const store = tx.objectStore('images');
-    const r1 = store.get('screenshot');
-    const r2 = store.get('figma');
-    let screenshot, figma, count = 0;
-    function done() { if (++count === 2) { db.close(); cb(screenshot, figma || null); } }
-    r1.onsuccess = () => { screenshot = r1.result; done(); };
-    r2.onsuccess = () => { figma = r2.result; done(); };
+    const r1    = store.get('screenshot');
+    r1.onsuccess = () => { db.close(); cb(r1.result); };
     tx.onerror = () => {
       db.close();
       document.getElementById('app').innerHTML = '<div class="loading">图片加载失败: ' + tx.error + '</div>';
@@ -231,4 +424,139 @@ function loadImagesFromIDB(cb) {
   req.onerror = () => {
     document.getElementById('app').innerHTML = '<div class="loading">数据库读取失败: ' + req.error + '</div>';
   };
+}
+
+function initLightbox() {
+  const lb       = document.getElementById('lightbox');
+  const lbImg    = document.getElementById('lbImg');
+  const lbCanvas = document.getElementById('lbCanvas');
+  const lbClose  = document.getElementById('lbClose');
+  const lbHint   = document.getElementById('lbHint');
+  if (!lb || !lbImg || !lbCanvas) return;
+
+  const lbCtx = lbCanvas.getContext('2d');
+  let lbAnnotations = [];
+  let lbPageElems   = [];
+  let isScreenshot  = false;
+
+  function syncCanvas() {
+    if (!lbImg.naturalWidth) return;
+    lbCanvas.width  = lbImg.naturalWidth;
+    lbCanvas.height = lbImg.naturalHeight;
+    lbCanvas.style.width  = lbImg.offsetWidth  + 'px';
+    lbCanvas.style.height = lbImg.offsetHeight + 'px';
+    redrawLb();
+  }
+
+  function redrawLb() {
+    drawAnnotationsOnCtx(lbCtx, lbAnnotations, lbCanvas.width, lbCanvas.height, _dpr);
+  }
+
+  function openLightbox(src, asScreenshot) {
+    isScreenshot  = !!asScreenshot;
+    lbAnnotations = asScreenshot ? _annotations.slice() : [];
+    lbPageElems   = asScreenshot ? _pageElems.slice()   : [];
+    lbHint.style.display = (_tabId && asScreenshot) ? '' : 'none';
+    lbCanvas.style.pointerEvents = (_tabId && asScreenshot) ? 'auto' : 'none';
+    lbImg.src = src;
+    lb.classList.add('open');
+    if (lbImg.complete && lbImg.naturalWidth) syncCanvas();
+    else lbImg.onload = syncCanvas;
+  }
+
+  function closeLightbox() {
+    lb.classList.remove('open');
+    lbImg.src = '';
+    lbAnnotations = [];
+    lbPageElems   = [];
+  }
+
+  lb.addEventListener('click', function(e) { if (e.target === lb) closeLightbox(); });
+  lbClose.addEventListener('click', closeLightbox);
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeLightbox(); });
+
+  window.addEventListener('resize', function() {
+    if (!lb.classList.contains('open')) return;
+    lbCanvas.style.width  = lbImg.offsetWidth  + 'px';
+    lbCanvas.style.height = lbImg.offsetHeight + 'px';
+  });
+
+  lbCanvas.addEventListener('click', async function(e) {
+    if (!_tabId || !isScreenshot) return;
+    const rect   = lbCanvas.getBoundingClientRect();
+    const ratioX = (e.clientX - rect.left) / rect.width;
+    const ratioY = (e.clientY - rect.top)  / rect.height;
+    const pageX  = Math.round(ratioX * lbCanvas.width  / _dpr);
+    const pageY  = Math.round(ratioY * lbCanvas.height / _dpr);
+
+    const hit = lbAnnotations.find(function(ann) {
+      const r = ann.rect;
+      return pageX >= r.x && pageX <= r.x + r.width &&
+             pageY >= r.y && pageY <= r.y + r.height;
+    });
+    if (hit) {
+      lbHint.textContent = '已删除: ' + hit.elem;
+      setTimeout(function() { lbHint.textContent = '点击标记元素'; }, 2000);
+      removeElem(hit.elem);
+      lbPageElems   = _pageElems.slice();
+      lbAnnotations = _annotations.slice();
+      redrawLb();
+      return;
+    }
+
+    lbHint.textContent = '检测中…';
+
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({ action: 'inspectPoint', tabId: _tabId, x: pageX, y: pageY });
+    } catch(err) {
+      lbHint.textContent = '发送失败';
+      setTimeout(() => { lbHint.textContent = '点击标记元素'; }, 2000);
+      return;
+    }
+
+    if (!res || res.error) {
+      lbHint.textContent = res ? res.error : '无响应';
+      setTimeout(() => { lbHint.textContent = '点击标记元素'; }, 2000);
+      return;
+    }
+
+    lbHint.textContent = '已标记: ' + res.element.name;
+    setTimeout(() => { lbHint.textContent = '点击标记元素'; }, 2500);
+
+    const el = res.element;
+    const alreadyExists = lbPageElems.some(function(p) {
+      return p.name === el.name && p.rect.x === el.rect.x && p.rect.y === el.rect.y;
+    });
+    if (!alreadyExists) {
+      lbPageElems   = lbPageElems.concat([el]);
+      lbAnnotations = buildAnnotations(lbPageElems, _figmaValueIndex);
+
+      _pageElems   = _pageElems.concat([el]);
+      _annotations = buildAnnotations(_pageElems, _figmaValueIndex);
+      drawAnnotations(_annotations, _dpr);
+      appendTableRows([el], _annotations);
+    }
+    redrawLb();
+  });
+
+  const ZOOM_SVG = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">' +
+    '<circle cx="5.5" cy="5.5" r="4"/><line x1="8.5" y1="8.5" x2="13" y2="13"/>' +
+    '<line x1="5.5" y1="3.5" x2="5.5" y2="7.5"/><line x1="3.5" y1="5.5" x2="7.5" y2="5.5"/></svg>';
+
+  document.querySelectorAll('.img-wrap').forEach(function(wrap) {
+    const img = wrap.querySelector('img');
+    if (!img) return;
+
+    const btn = document.createElement('button');
+    btn.className = 'img-zoom-btn';
+    btn.title = '放大查看';
+    btn.innerHTML = ZOOM_SVG;
+    wrap.appendChild(btn);
+
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openLightbox(img.src, img.id === 'screenImg');
+    });
+  });
 }
