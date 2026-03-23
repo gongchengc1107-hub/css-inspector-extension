@@ -2,308 +2,209 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CSS 检查器</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+:root {
+  --bg:          #1C1C1E;
+  --bg-panel:    #1C1C1E;
+  --sep:         rgba(84,84,88,0.5);
+  --text:        #ffffff;
+  --text2:       rgba(235,235,245,0.5);
+  --text3:       rgba(235,235,245,0.25);
+  --text4:       rgba(235,235,245,0.35);
+  --text5:       rgba(235,235,245,0.4);
+  --nav-text:    rgba(235,235,245,0.5);
+  --card-bg:     rgba(58,58,60,0.7);
+  --seg-bg:      rgba(255,255,255,0.07);
+  --seg-active:  rgba(255,255,255,0.16);
+  --seg-text:    rgba(235,235,245,0.4);
+  --seg-active-text: rgba(235,235,245,0.92);
+  --seg-shadow:  0 1px 4px rgba(0,0,0,0.14);
+  --key-bg:      rgba(255,255,255,0.06);
+  --key-bd:      rgba(84,84,88,0.3);
+  --key-text:    rgba(235,235,245,0.3);
+  --key-sep:     rgba(235,235,245,0.2);
+  --input-bg:    rgba(58,58,60,0.7);
+  --input-bd:    rgba(84,84,88,0.5);
+  --input-text:  #ffffff;
+  --input-ph:    rgba(235,235,245,0.35);
+  --status-text: rgba(235,235,245,0.5);
+  --sw-track:    rgba(120,120,128,0.32);
+}
 
-  html, body { background: transparent; }
-  html { background: var(--html-bg); }
+:root.light {
+  --bg:          #f2f2f7;
+  --bg-panel:    #ffffff;
+  --sep:         rgba(60,60,67,0.12);
+  --text:        #000000;
+  --text2:       rgba(60,60,67,0.5);
+  --text3:       rgba(60,60,67,0.3);
+  --text4:       rgba(60,60,67,0.4);
+  --text5:       rgba(60,60,67,0.4);
+  --nav-text:    rgba(60,60,67,0.4);
+  --card-bg:     rgba(0,0,0,0.05);
+  --seg-bg:      rgba(0,0,0,0.07);
+  --seg-active:  #ffffff;
+  --seg-text:    rgba(60,60,67,0.35);
+  --seg-active-text: rgba(60,60,67,0.9);
+  --seg-shadow:  0 1px 4px rgba(0,0,0,0.1);
+  --key-bg:      rgba(0,0,0,0.05);
+  --key-bd:      rgba(60,60,67,0.2);
+  --key-text:    rgba(60,60,67,0.4);
+  --key-sep:     rgba(60,60,67,0.2);
+  --input-bg:    rgba(0,0,0,0.05);
+  --input-bd:    rgba(60,60,67,0.2);
+  --input-text:  #000000;
+  --input-ph:    rgba(60,60,67,0.35);
+  --status-text: rgba(60,60,67,0.5);
+  --sw-track:    rgba(120,120,128,0.2);
+}
 
-  body {
-    width: 280px;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-size: 13px;
-  }
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+html { background: var(--bg); }
+body {
+  width: 280px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg-panel);
+}
 
-  /* ── 暗色（默认） ── */
-  :root {
-    --html-bg:     #1C1C1E;
-    --bg:          rgba(28, 28, 30, 0.82);
-    --surface:     rgba(58, 58, 60, 0.7);
-    --surface-s:   rgba(48, 48, 50, 0.6);
-    --sep:         rgba(84, 84, 88, 0.5);
-    --sep-sub:     rgba(84, 84, 88, 0.3);
-    --text:        #FFFFFF;
-    --text2:       rgba(235,235,245,0.85);
-    --text3:       rgba(235,235,245,0.5);
-    --text4:       rgba(235,235,245,0.35);
-    --legend-text: rgba(235,235,245,0.75);
-    --kbd-bg:      rgba(58,58,60,0.7);
-    --kbd-bd:      rgba(84,84,88,0.6);
-    --kbd-text:    rgba(235,235,245,0.8);
-    --tab-bg:      rgba(255,255,255,0.07);
-    --tab-active:  rgba(255,255,255,0.16);
-    --tab-icon:    rgba(235,235,245,0.4);
-    --tab-active-icon: rgba(235,235,245,0.92);
-    --noise:       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
-    --shadow:      0 8px 40px rgba(0,0,0,0.55), 0 2px 8px rgba(0,0,0,0.3);
-    --border:      rgba(255,255,255,0.1);
-    --border-top:  rgba(255,255,255,0.14);
-  }
+.header {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sep);
+  background: var(--bg-panel);
+}
+.logo {
+  width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+  background: linear-gradient(135deg, #FF2D55, #FF6B35);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 3px 10px rgba(255,45,85,0.4);
+}
+.logo svg { width: 16px; height: 16px; }
+.header-text { flex: 1; }
+.title    { font-size: 13px; font-weight: 600; color: var(--text); }
+.subtitle { font-size: 10px; color: var(--text2); margin-top: 1px; }
 
-  /* ── 浅色 ── */
-  :root.light {
-    --html-bg:     transparent;
-    --bg:          rgba(242, 242, 247, 0.78);
-    --surface:     rgba(255, 255, 255, 0.72);
-    --surface-s:   rgba(255, 255, 255, 0.55);
-    --sep:         rgba(60,60,67,0.14);
-    --sep-sub:     rgba(60,60,67,0.09);
-    --text:        #000000;
-    --text2:       rgba(60,60,67,0.9);
-    --text3:       rgba(60,60,67,0.5);
-    --text4:       rgba(60,60,67,0.35);
-    --legend-text: rgba(60,60,67,0.85);
-    --kbd-bg:      rgba(255,255,255,0.72);
-    --kbd-bd:      rgba(60,60,67,0.16);
-    --kbd-text:    rgba(60,60,67,0.8);
-    --tab-bg:      rgba(0,0,0,0.05);
-    --tab-active:  rgba(255,255,255,0.9);
-    --tab-icon:    rgba(60,60,67,0.38);
-    --tab-active-icon: rgba(60,60,67,0.9);
-    --noise:       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
-    --shadow:      0 4px 28px rgba(0,0,0,0.14), 0 1px 4px rgba(0,0,0,0.08);
-    --border:      rgba(0,0,0,0.07);
-    --border-top:  rgba(255,255,255,0.7);
-  }
+.nav-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--sep);
+  background: var(--bg-panel);
+}
+.nav-tab {
+  flex: 1; padding: 10px 0; border: none; background: transparent;
+  font-family: inherit; font-size: 12px; font-weight: 500;
+  color: var(--nav-text); cursor: pointer;
+  position: relative; transition: color .15s;
+}
+.nav-tab::after {
+  content: ''; position: absolute; bottom: -1px; left: 0; right: 0;
+  height: 2px; background: #FF3B30; border-radius: 1px;
+  opacity: 0; transition: opacity .15s;
+}
+.nav-tab.active { color: var(--text); }
+.nav-tab.active::after { opacity: 1; }
 
-  @media (prefers-color-scheme: light) {
-    :root.system {
-      --html-bg:     transparent;
-      --surface:     rgba(255, 255, 255, 0.72);
-      --surface-s:   rgba(255, 255, 255, 0.55);
-      --sep:         rgba(60,60,67,0.14);
-      --sep-sub:     rgba(60,60,67,0.09);
-      --text:        #000000;
-      --text2:       rgba(60,60,67,0.9);
-      --text3:       rgba(60,60,67,0.5);
-      --text4:       rgba(60,60,67,0.35);
-      --legend-text: rgba(60,60,67,0.85);
-      --kbd-bg:      rgba(255,255,255,0.72);
-      --kbd-bd:      rgba(60,60,67,0.16);
-      --kbd-text:    rgba(60,60,67,0.8);
-      --tab-bg:      rgba(0,0,0,0.05);
-      --tab-active:  rgba(255,255,255,0.9);
-      --tab-icon:    rgba(60,60,67,0.38);
-      --tab-active-icon: rgba(60,60,67,0.9);
-    }
-  }
+.tab-body { display: flex; flex-direction: column; padding: 12px; gap: 10px; background: var(--bg-panel); }
+.tab-body.hidden { display: none; }
 
-  @media (prefers-color-scheme: dark) {
-    :root.system {
-      --html-bg:     #1C1C1E;
-      --surface:     rgba(58, 58, 60, 0.7);
-      --surface-s:   rgba(48, 48, 50, 0.6);
-      --sep:         rgba(84, 84, 88, 0.5);
-      --sep-sub:     rgba(84, 84, 88, 0.3);
-      --text:        #FFFFFF;
-      --text2:       rgba(235,235,245,0.85);
-      --text3:       rgba(235,235,245,0.5);
-      --text4:       rgba(235,235,245,0.35);
-      --legend-text: rgba(235,235,245,0.75);
-      --kbd-bg:      rgba(58,58,60,0.7);
-      --kbd-bd:      rgba(84,84,88,0.6);
-      --kbd-text:    rgba(235,235,245,0.8);
-      --tab-bg:      rgba(255,255,255,0.07);
-      --tab-active:  rgba(255,255,255,0.16);
-      --tab-icon:    rgba(235,235,245,0.4);
-      --tab-active-icon: rgba(235,235,245,0.92);
-    }
-  }
+.switch-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 13px; border-radius: 12px;
+  background: var(--card-bg);
+}
+.switch-row-label { flex: 1; font-size: 13px; font-weight: 500; color: var(--text); }
+.switch-mini { position: relative; width: 36px; height: 22px; flex-shrink: 0; cursor: pointer; }
+.switch-mini input { display: none; }
+.switch-mini .track {
+  position: absolute; inset: 0; border-radius: 11px;
+  background: var(--sw-track); transition: background .25s;
+}
+.switch-mini .thumb {
+  position: absolute; top: 2px; left: 2px;
+  width: 18px; height: 18px; border-radius: 9px;
+  background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  transition: transform .25s cubic-bezier(.34,1.56,.64,1);
+}
+.switch-mini input:checked ~ .track { background: #34C759; }
+.switch-mini input:checked ~ .thumb { transform: translateX(14px); }
 
-  .panel {
-    position: relative;
-    background: transparent;
-    color: var(--text);
-    border-radius: 16px;
-    overflow: hidden;
-  }
+.seg-tabs {
+  display: flex; align-items: center; gap: 2px;
+  padding: 3px; border-radius: 10px;
+  background: var(--seg-bg);
+}
+.seg-tab {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 6px 0; border-radius: 8px; border: none; cursor: pointer;
+  background: transparent; color: var(--seg-text);
+  font-family: inherit; font-size: 11px; font-weight: 500;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.seg-tab svg { width: 13px; height: 13px; flex-shrink: 0; }
+.seg-tab.active {
+  background: var(--seg-active);
+  color: var(--seg-active-text);
+  box-shadow: var(--seg-shadow);
+}
 
-  /* ── header ── */
-  .header {
-    display: flex; align-items: center; gap: 10px;
-    padding: 14px 14px 14px 16px;
-    border-bottom: 1px solid var(--sep);
-  }
-  .logo {
-    width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
-    background: linear-gradient(135deg, #FF2D55, #FF6B35);
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 3px 10px rgba(255,45,85,0.45);
-  }
-  .logo svg { width: 16px; height: 16px; }
-  .header-text { flex: 1; min-width: 0; }
-  .title    { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.2; }
-  .subtitle { font-size: 10px; color: var(--text3); margin-top: 1px; }
+.shortcut-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.shortcut-label { flex: 1; font-size: 12px; color: var(--text3); }
+.kbd { display: flex; gap: 4px; align-items: center; }
+.key {
+  font-family: inherit; font-size: 11px; font-weight: 500;
+  color: var(--key-text); background: var(--key-bg);
+  border: 1px solid var(--key-bd); border-radius: 6px; padding: 3px 7px;
+}
+.key-sep { font-size: 11px; color: var(--key-sep); }
 
-  /* mini switch */
-  .switch-mini { position: relative; width: 36px; height: 22px; flex-shrink: 0; cursor: pointer; }
-  .switch-mini input { display: none; }
-  .switch-mini .track {
-    position: absolute; inset: 0; border-radius: 11px;
-    background: rgba(120,120,128,0.32);
-    transition: background .25s;
-  }
-  .switch-mini .thumb {
-    position: absolute; top: 2px; left: 2px;
-    width: 18px; height: 18px; border-radius: 9px;
-    background: #FFFFFF;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
-    transition: transform .25s cubic-bezier(.34,1.56,.64,1);
-  }
-  .switch-mini input:checked ~ .track  { background: #34C759; }
-  .switch-mini input:checked ~ .thumb  { transform: translateX(14px); }
+.input-group { display: flex; flex-direction: column; gap: 5px; }
+.input-label {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.5px;
+  color: var(--text4); text-transform: uppercase;
+  display: flex; align-items: center; gap: 6px;
+}
+.input-label-sub { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text5); }
+.input-field {
+  background: var(--input-bg); border: 1px solid var(--input-bd);
+  border-radius: 9px; padding: 8px 11px;
+  font-family: inherit; font-size: 12px; color: var(--input-text);
+  outline: none; width: 100%; transition: border-color .15s;
+}
+.input-field::placeholder { color: var(--input-ph); }
+.input-field:focus { border-color: rgba(255,59,48,0.5); }
+.token-row { display: flex; gap: 6px; align-items: flex-end; }
+.token-row .input-field { flex: 1; }
+.token-toggle {
+  padding: 8px 9px; background: var(--input-bg);
+  border: 1px solid var(--input-bd);
+  border-radius: 9px; cursor: pointer; color: var(--text4);
+  display: flex; align-items: center; flex-shrink: 0; transition: color .15s;
+}
+.token-toggle:hover { color: var(--text); }
 
-  /* ── body ── */
-  .body { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.compare-btn {
+  width: 100%; padding: 10px; border: none; border-radius: 10px;
+  background: linear-gradient(135deg, #FF2D55, #FF6B35);
+  color: #fff; font-family: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+  box-shadow: 0 3px 12px rgba(255,45,85,0.35);
+  transition: opacity .15s, transform .1s;
+}
+.compare-btn:hover { opacity: .92; }
+.compare-btn:active { transform: scale(.98); }
+.compare-btn:disabled { opacity: .45; cursor: not-allowed; }
+.compare-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* theme tabs */
-  .theme-tabs {
-    display: flex; align-items: center;
-    background: var(--tab-bg);
-    border-radius: 10px;
-    padding: 3px; gap: 2px;
-  }
-  .tab {
-    flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px;
-    padding: 6px 0; border-radius: 8px;
-    border: none; cursor: pointer;
-    background: transparent;
-    color: var(--tab-icon);
-    font-family: inherit; font-size: 11px; font-weight: 500;
-    transition: background .15s, color .15s, box-shadow .15s;
-  }
-  .tab svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
-  .tab.active {
-    background: var(--tab-active);
-    color: var(--tab-active-icon);
-    box-shadow: 0 1px 4px rgba(0,0,0,0.14);
-  }
-
-  .sep { height: 1px; background: var(--sep); }
-
-  /* shortcut card */
-  .shortcut-card {
-    background: var(--surface);
-    border-radius: 12px;
-    padding: 10px 13px;
-  }
-  .shortcut-row { display: flex; align-items: center; }
-  .shortcut-label { font-size: 12px; color: var(--text3); flex: 1; }
-  .kbd { display: flex; gap: 4px; align-items: center; }
-  .key {
-    font-family: inherit; font-size: 11px; font-weight: 500;
-    color: var(--kbd-text);
-    background: var(--kbd-bg);
-    border: 1px solid var(--kbd-bd);
-    border-radius: 6px; padding: 3px 7px;
-  }
-  .key-sep { font-size: 11px; color: var(--text4); }
-
-  /* legend */
-  .legend-label {
-    font-size: 10px; font-weight: 600; letter-spacing: 0.5px;
-    color: var(--text4); text-transform: uppercase; margin-bottom: 6px;
-  }
-  .legend-list { background: var(--surface); border-radius: 12px; overflow: hidden; }
-  .legend-item { display: flex; align-items: center; gap: 10px; padding: 9px 13px; }
-  .legend-item + .legend-item { border-top: 1px solid var(--sep-sub); }
-  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-  .legend-item span { font-size: 12px; color: var(--legend-text); }
-
-  /* ── nav tabs (Inspector / Compare) ── */
-  .nav-tabs {
-    display: flex; gap: 0;
-    border-bottom: 1px solid var(--sep);
-  }
-  .nav-tab {
-    flex: 1; padding: 10px 0; border: none; background: transparent;
-    font-family: inherit; font-size: 12px; font-weight: 500;
-    color: var(--text3); cursor: pointer;
-    border-bottom: 2px solid transparent; margin-bottom: -1px;
-    transition: color .15s, border-color .15s;
-  }
-  .nav-tab.active { color: var(--text); border-bottom-color: #FF3B30; }
-
-  /* ── compare panel ── */
-  .compare-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
-
-  .input-group { display: flex; flex-direction: column; gap: 5px; }
-  .input-label { font-size: 10px; font-weight: 600; letter-spacing: 0.5px; color: var(--text4); text-transform: uppercase; }
-  .input-field {
-    background: var(--surface);
-    border: 1px solid var(--sep);
-    border-radius: 9px;
-    padding: 8px 11px;
-    font-family: inherit; font-size: 12px;
-    color: var(--text);
-    outline: none;
-    width: 100%;
-    transition: border-color .15s;
-  }
-  .input-field::placeholder { color: var(--text4); }
-  .input-field:focus { border-color: rgba(255,59,48,.5); }
-
-  .token-row { display: flex; gap: 6px; align-items: flex-end; }
-  .token-row .input-field { flex: 1; }
-  .token-toggle {
-    padding: 8px 9px; background: var(--surface); border: 1px solid var(--sep);
-    border-radius: 9px; cursor: pointer; color: var(--text3); font-size: 11px;
-    flex-shrink: 0; display: flex; align-items: center;
-    transition: color .15s;
-  }
-  .token-toggle:hover { color: var(--text); }
-
-  .compare-btn {
-    width: 100%; padding: 10px; border: none; border-radius: 10px;
-    background: linear-gradient(135deg, #FF2D55, #FF6B35);
-    color: #fff; font-family: inherit; font-size: 13px; font-weight: 600;
-    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
-    transition: opacity .15s, transform .1s;
-    box-shadow: 0 3px 12px rgba(255,45,85,.35);
-  }
-  .compare-btn:hover { opacity: .92; }
-  .compare-btn:active { transform: scale(.98); }
-  .compare-btn:disabled { opacity: .45; cursor: not-allowed; }
-
-  /* status / progress */
-  .compare-status {
-    font-size: 11px; color: var(--text3); text-align: center;
-    min-height: 16px; display: flex; align-items: center; justify-content: center; gap: 6px;
-  }
-  .compare-status.error { color: #FF3B30; }
-  .compare-status.success { color: #34C759; }
-
-  .spinner {
-    width: 12px; height: 12px; border-radius: 50%;
-    border: 2px solid var(--sep); border-top-color: var(--text3);
-    animation: spin .7s linear infinite; flex-shrink: 0;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  /* step indicator */
-  .steps { display: flex; flex-direction: column; gap: 4px; }
-  .step { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--text4); }
-  .step.done { color: var(--text3); }
-  .step.active { color: var(--text2); }
-  .step-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
-  .step.active .step-dot { background: #FF3B30; }
-  .step.done .step-dot { background: #34C759; }
-
-  /* info tip */
-  .info-tip {
-    background: var(--surface-s); border-radius: 9px; padding: 8px 11px;
-    font-size: 11px; color: var(--text3); line-height: 1.5;
-  }
-  .info-tip a { color: #FF3B30; text-decoration: none; }
-  .info-tip a:hover { text-decoration: underline; }
+.compare-status {
+  font-size: 11px; color: var(--status-text); text-align: center; min-height: 14px;
+}
+.compare-status.error   { color: #FF3B30; }
+.compare-status.success { color: #34C759; }
 </style>
 </head>
 <body>
-<div class="panel">
 
 <div class="header">
   <div class="logo">
@@ -320,80 +221,51 @@
     <div class="title">CSS 检查器</div>
     <div class="subtitle">元素样式检查工具</div>
   </div>
-  <label class="switch-mini">
-    <input type="checkbox" id="toggle">
-    <div class="track"></div>
-    <div class="thumb"></div>
-  </label>
+  <div class="seg-tabs" style="width:auto;gap:2px;padding:3px;flex-shrink:0;">
+    <button type="button" class="seg-tab" id="tabLight" style="padding:5px 8px;min-width:0;">
+      <svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="6.5" cy="6.5" r="2.5"/><line x1="6.5" y1="0.5" x2="6.5" y2="2"/><line x1="6.5" y1="11" x2="6.5" y2="12.5"/><line x1="0.5" y1="6.5" x2="2" y2="6.5"/><line x1="11" y1="6.5" x2="12.5" y2="6.5"/><line x1="2.5" y1="2.5" x2="3.5" y2="3.5"/><line x1="9.5" y1="9.5" x2="10.5" y2="10.5"/><line x1="9.5" y1="2.5" x2="10.5" y2="3.5"/><line x1="2.5" y1="9.5" x2="3.5" y2="10.5"/></svg>
+    </button>
+    <button type="button" class="seg-tab" id="tabDark" style="padding:5px 8px;min-width:0;">
+      <svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M11 7.5A5 5 0 1 1 5.5 2a3.5 3.5 0 0 0 5.5 5.5z"/></svg>
+    </button>
+  </div>
 </div>
 
-<div class="body">
+<div class="nav-tabs">
+  <button type="button" class="nav-tab active" id="tabManual">手动</button>
+  <button type="button" class="nav-tab" id="tabAuto">自动</button>
+</div>
 
-  <div class="theme-tabs">
-    <button class="tab" id="tabSystem">
-      <svg viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="1" y="2" width="11" height="8" rx="1.5"/>
-        <line x1="4" y1="12" x2="9" y2="12"/>
-        <line x1="6.5" y1="10" x2="6.5" y2="12"/>
-      </svg>
-      自动
-    </button>
-    <button class="tab" id="tabLight">
-      <svg viewBox="0 0 13 13">
-        <circle cx="6.5" cy="6.5" r="2.5"/>
-        <line x1="6.5" y1="0.5" x2="6.5" y2="2"/>
-        <line x1="6.5" y1="11" x2="6.5" y2="12.5"/>
-        <line x1="0.5" y1="6.5" x2="2" y2="6.5"/>
-        <line x1="11" y1="6.5" x2="12.5" y2="6.5"/>
-        <line x1="2.5" y1="2.5" x2="3.5" y2="3.5"/>
-        <line x1="9.5" y1="9.5" x2="10.5" y2="10.5"/>
-        <line x1="9.5" y1="2.5" x2="10.5" y2="3.5"/>
-        <line x1="2.5" y1="9.5" x2="3.5" y2="10.5"/>
-      </svg>
-      浅色
-    </button>
-    <button class="tab" id="tabDark">
-      <svg viewBox="0 0 13 13">
-        <path d="M11 7.5A5 5 0 1 1 5.5 2a3.5 3.5 0 0 0 5.5 5.5z"/>
-      </svg>
-      深色
-    </button>
+<div class="tab-body" id="bodyManual">
+  <div class="switch-row">
+    <span class="switch-row-label">开启检查器</span>
+    <label class="switch-mini">
+      <input type="checkbox" id="toggle">
+      <div class="track"></div>
+      <div class="thumb"></div>
+    </label>
   </div>
 
-  <div class="shortcut-card">
-    <div class="shortcut-row">
-      <span class="shortcut-label">开启 / 关闭</span>
-      <div class="kbd">
-        <span class="key">Alt+Shift+I</span>
-        <span class="key-sep">/</span>
-        <span class="key">Esc</span>
-      </div>
+  <div class="shortcut-row">
+    <span class="shortcut-label">开启 / 关闭</span>
+    <div class="kbd">
+      <span class="key">Alt+Shift+I</span>
+      <span class="key-sep">/</span>
+      <span class="key">Esc</span>
     </div>
   </div>
+</div>
 
-  <div>
-    <div class="legend-label">覆盖层说明</div>
-    <div class="legend-list">
-      <div class="legend-item"><div class="dot" style="background:#FF3B30"></div><span>元素高亮 + 尺寸标注</span></div>
-      <div class="legend-item"><div class="dot" style="background:#FF9F0A"></div><span>内边距辅助线</span></div>
-      <div class="legend-item"><div class="dot" style="background:#30B0C7"></div><span>间距测量（最近元素）</span></div>
-      <div class="legend-item"><div class="dot" style="background:#BF5AF2"></div><span>间隙区域可视化</span></div>
-    </div>
-  </div>
-
-  <div class="sep"></div>
-
+<div class="tab-body hidden" id="bodyAuto">
   <div class="input-group">
-    <div class="input-label">Figma 设计稿链接</div>
-    <input class="input-field" id="figmaUrl" type="url"
-      placeholder="figma.com/design/…" autocomplete="off" spellcheck="false"/>
+    <div class="input-label">设计稿链接</div>
+    <input class="input-field" id="figmaUrl" type="url" placeholder="figma.com/design/…" autocomplete="off" spellcheck="false"/>
   </div>
 
   <div class="input-group">
-    <div class="input-label">Figma Token <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text4)">（选填，用于读取设计稿样式）</span></div>
+    <div class="input-label">Token</div>
     <div class="token-row">
-      <input class="input-field" id="figmaToken" type="password"
-        placeholder="figd_…" autocomplete="off" spellcheck="false"/>
+      <input class="input-field" id="figmaToken" type="password" placeholder="figd_…" autocomplete="off" spellcheck="false"/>
       <button class="token-toggle" id="tokenToggle" title="显示/隐藏">
         <svg id="tokenEyeIcon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 7s2-4 6-4 6 4 6 4-2 4-6 4-6-4-6-4z"/>
@@ -404,18 +276,11 @@
   </div>
 
   <button class="compare-btn" id="compareBtn">
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="1" y="1" width="12" height="12" rx="2"/>
-      <line x1="1" y1="5" x2="13" y2="5"/>
-      <line x1="5" y1="5" x2="5" y2="13"/>
-    </svg>
+    <svg viewBox="0 0 14 14"><rect x="1" y="1" width="12" height="12" rx="2"/><line x1="1" y1="5" x2="13" y2="5"/><line x1="5" y1="5" x2="5" y2="13"/></svg>
     生成走查报告
   </button>
 
   <div class="compare-status" id="compareStatus"></div>
-
-</div>
-
 </div>
 
 <script src="popup.js"></script>
