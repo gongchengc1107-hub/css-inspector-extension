@@ -112,6 +112,16 @@
     html.__insp-light .ti-col  { color: #cc6600; }
     html.__insp-light .ti-sw   { border-color: rgba(0,0,0,.2); }
     html.__insp-light .ti-hr   { background: #e0e8f0; }
+    html.__insp-light #__insp-hl {
+      border-color: #0066cc;
+      background: rgba(0,102,204,.07);
+    }
+    html.__insp-light #__insp-hl::after {
+      background: #0066cc;
+    }
+    html.__insp-light .__insp-ruler {
+      background: #0066cc;
+    }
   `;
   document.documentElement.appendChild(styleEl);
 

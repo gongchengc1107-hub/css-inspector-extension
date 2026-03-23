@@ -1,16 +1,17 @@
 chrome.commands.onCommand.addListener((command) => {
-  if (command !== 'toggle-inspector') return;
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    if (!tabs[0]) return;
-    chrome.storage.local.get('inspectorOn', ({ inspectorOn }) => {
-      const newState = !inspectorOn;
-      chrome.storage.local.set({ inspectorOn: newState });
-      chrome.tabs.sendMessage(tabs[0].id, { action: newState ? 'enable' : 'disable' }, () => {
-        if (chrome.runtime.lastError) {}
+  if (command === 'toggle-inspector') {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (!tabs[0]) return;
+      chrome.storage.local.get('inspectorOn', ({ inspectorOn }) => {
+        const newState = !inspectorOn;
+        chrome.storage.local.set({ inspectorOn: newState });
+        chrome.tabs.sendMessage(tabs[0].id, { action: newState ? 'enable' : 'disable' }, () => {
+          if (chrome.runtime.lastError) {}
+        });
+        setIcon(newState);
       });
-      setIcon(newState);
     });
-  });
+  }
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -21,6 +22,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.action === 'inspectPoint') {
     handleInspectPoint(msg).then(sendResponse).catch(err => sendResponse({ error: err.message }));
     return true;
+  }
+  if (msg.action === 'relayToTab') {
+    chrome.windows.getLastFocused({ populate: true }, win => {
+      if (!win) return;
+      const tab = win.tabs && win.tabs.find(t =>
+        t.active && t.url &&
+        !t.url.startsWith('chrome-extension') &&
+        !t.url.startsWith('chrome:')
+      );
+      if (!tab) return;
+      chrome.tabs.sendMessage(tab.id, msg.tabMsg, () => { if (chrome.runtime.lastError) {} });
+    });
+    return false;
   }
   if (msg.action === 'stepUpdate') {
     return false;
@@ -126,11 +140,11 @@ function collectFigmaValues(node, out, depth) {
   if (node.strokeWeight) out.borderWidth.add(node.strokeWeight + 'px');
 
   if (node.cornerRadius) out.borderRadius.add(Math.round(node.cornerRadius) + 'px');
-  if (node.paddingTop    != null && node.paddingTop    > 0) out.paddingTop.add(node.paddingTop    + 'px');
-  if (node.paddingRight  != null && node.paddingRight  > 0) out.paddingRight.add(node.paddingRight  + 'px');
-  if (node.paddingBottom != null && node.paddingBottom > 0) out.paddingBottom.add(node.paddingBottom + 'px');
-  if (node.paddingLeft   != null && node.paddingLeft   > 0) out.paddingLeft.add(node.paddingLeft   + 'px');
-  if (node.itemSpacing   > 0) out.gap.add(Math.round(node.itemSpacing) + 'px');
+  if (node.paddingTop    != null) out.paddingTop.add(node.paddingTop    + 'px');
+  if (node.paddingRight  != null) out.paddingRight.add(node.paddingRight  + 'px');
+  if (node.paddingBottom != null) out.paddingBottom.add(node.paddingBottom + 'px');
+  if (node.paddingLeft   != null) out.paddingLeft.add(node.paddingLeft   + 'px');
+  if (node.itemSpacing   != null) out.gap.add(Math.round(node.itemSpacing) + 'px');
 
   if (node.children) {
     for (const child of node.children) collectFigmaValues(child, out, depth + 1);
@@ -182,26 +196,6 @@ function figmaColorToHex(c, opacity) {
   return a < 0.99 ? 'rgba(' + r + ',' + g + ',' + b + ',' + +a.toFixed(2) + ')' : hex;
 }
 
-function waitForTabLoad(tabId, timeout) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      chrome.tabs.onUpdated.removeListener(listener);
-      resolve();
-    }, timeout);
-    function listener(id, info) {
-      if (id !== tabId || info.status !== 'complete') return;
-      clearTimeout(timer);
-      chrome.tabs.onUpdated.removeListener(listener);
-      resolve();
-    }
-    chrome.tabs.onUpdated.addListener(listener);
-  });
-}
-
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
 async function collectPageStyles(tabId) {
   try {
     const results = await chrome.scripting.executeScript({
@@ -209,7 +203,8 @@ async function collectPageStyles(tabId) {
       func: () => {
         const PROPS = ['fontSize','fontWeight','fontFamily','color','backgroundColor',
                        'borderRadius','paddingTop','paddingRight','paddingBottom','paddingLeft',
-                       'gap','lineHeight','letterSpacing','borderWidth','borderColor','opacity'];
+                       'gap','lineHeight','letterSpacing','borderWidth','borderColor','opacity',
+                       'marginTop','marginRight','marginBottom','marginLeft'];
         const dpr  = window.devicePixelRatio || 1;
         const vw   = window.innerWidth;
         const vh   = window.innerHeight;
@@ -288,11 +283,64 @@ async function handleInspectPoint({ tabId, x, y }) {
       const cls = [...el.classList].slice(0, 2).map(c => '.' + c).join('') || '';
       const styles = {};
       for (const p of PROPS) styles[p] = cs[p];
+
+      const dpr = window.devicePixelRatio || 1;
+      const vw  = window.innerWidth;
+      const vh  = window.innerHeight;
+
+      const candidates = Array.from(document.querySelectorAll('*')).filter(n => {
+        if (n === el || n === document.body || n === document.documentElement) return false;
+        if (el.contains(n) || n.contains(el)) return false;
+        const r = n.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        if (r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh) return false;
+        const ncs = window.getComputedStyle(n);
+        if (ncs.display === 'none' || ncs.visibility === 'hidden' || ncs.opacity === '0') return false;
+        return true;
+      }).map(n => n.getBoundingClientRect());
+
+      function nearestGap(dir) {
+        const elL = rect.left, elR = rect.right, elT = rect.top, elB = rect.bottom;
+        let best = null;
+        for (const r of candidates) {
+          let gap = null;
+          if (dir === 'top'    && r.bottom <= elT) {
+            const overlapX = Math.min(elR, r.right) - Math.max(elL, r.left);
+            if (overlapX > 0) gap = elT - r.bottom;
+          } else if (dir === 'bottom' && r.top >= elB) {
+            const overlapX = Math.min(elR, r.right) - Math.max(elL, r.left);
+            if (overlapX > 0) gap = r.top - elB;
+          } else if (dir === 'left'   && r.right <= elL) {
+            const overlapY = Math.min(elB, r.bottom) - Math.max(elT, r.top);
+            if (overlapY > 0) gap = elL - r.right;
+          } else if (dir === 'right'  && r.left >= elR) {
+            const overlapY = Math.min(elB, r.bottom) - Math.max(elT, r.top);
+            if (overlapY > 0) gap = r.left - elR;
+          }
+          if (gap !== null && (best === null || gap < best)) best = gap;
+        }
+        if (best === null) {
+          if (dir === 'top')    best = elT;
+          if (dir === 'bottom') best = vh - elB;
+          if (dir === 'left')   best = elL;
+          if (dir === 'right')  best = vw - elR;
+        }
+        return Math.round(best);
+      }
+
+      const spacing = {
+        top:    nearestGap('top'),
+        bottom: nearestGap('bottom'),
+        left:   nearestGap('left'),
+        right:  nearestGap('right'),
+      };
+
       return {
         name: `${tag}${cls}`,
         styles,
         rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-        dpr: window.devicePixelRatio || 1,
+        dpr,
+        spacing,
       };
     },
     args: [x, y],
