@@ -1,8 +1,4 @@
 const toggle          = document.getElementById('toggle');
-const tabManual       = document.getElementById('tabManual');
-const tabAuto         = document.getElementById('tabAuto');
-const bodyManual      = document.getElementById('bodyManual');
-const bodyAuto        = document.getElementById('bodyAuto');
 const tabLight        = document.getElementById('tabLight');
 const tabDark         = document.getElementById('tabDark');
 const figmaUrlInput   = document.getElementById('figmaUrl');
@@ -10,20 +6,6 @@ const figmaTokenInput = document.getElementById('figmaToken');
 const tokenToggle     = document.getElementById('tokenToggle');
 const compareBtn      = document.getElementById('compareBtn');
 const compareStatus   = document.getElementById('compareStatus');
-
-tabManual.addEventListener('click', () => {
-  tabManual.classList.add('active');
-  tabAuto.classList.remove('active');
-  bodyManual.classList.remove('hidden');
-  bodyAuto.classList.add('hidden');
-});
-
-tabAuto.addEventListener('click', () => {
-  tabAuto.classList.add('active');
-  tabManual.classList.remove('active');
-  bodyAuto.classList.remove('hidden');
-  bodyManual.classList.add('hidden');
-});
 
 function systemPrefersDark() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;

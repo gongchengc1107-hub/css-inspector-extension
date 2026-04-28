@@ -48,7 +48,7 @@ async function handleCompare({ figmaUrl, figmaToken }) {
   await sendStepUpdate(tabs[0].id, 1);
   const screenshotDataUrl = await chrome.tabs.captureVisibleTab(tabs[0].windowId, { format: 'png' });
   const pageStyles = await collectPageStyles(tabs[0].id);
-  const pageInfo   = { url: tabs[0].url, title: tabs[0].title, tabId: tabs[0].id };
+  const pageInfo   = { url: tabs[0].url, title: tabs[0].title, tabId: tabs[0].id, figmaUrl: (figmaUrl || '').trim() };
 
   let figmaStyles = null;
   if (figmaUrl && figmaUrl.trim() && figmaToken && figmaToken.trim()) {
@@ -267,7 +267,7 @@ async function handleInspectPoint({ tabId, x, y }) {
   if (!tabId) throw new Error('缺少 tabId');
   const results = await chrome.scripting.executeScript({
     target: { tabId },
-    func: (px, py) => {
+    func: function(px, py) {
       const PROPS = ['fontSize','fontWeight','fontFamily','lineHeight','letterSpacing',
                      'color','backgroundColor','borderRadius',
                      'paddingTop','paddingRight','paddingBottom','paddingLeft',

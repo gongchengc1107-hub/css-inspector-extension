@@ -104,6 +104,7 @@
     html.__insp-light .ti-tag  { color: #e03030; }
     html.__insp-light .ti-cls  { color: #0077aa; }
     html.__insp-light .ti-size { color: #556677; }
+
     html.__insp-light .ti-lbl  { color: #8a9ab0; }
     html.__insp-light .ti-k    { color: #6677aa; }
     html.__insp-light .ti-v    { color: #1a2332; }
@@ -175,6 +176,8 @@
     const bw = parseFloat(cs.borderWidth);
     const bc = cs.borderColor;
 
+    const cssLines = [];
+
     let h = `<div class="ti">`;
     h += `<div class="ti-head"><span class="ti-tag">&lt;${tag}&gt;</span><span class="ti-cls">${cls}</span><span class="ti-size">${W} × ${H}</span></div>`;
 
@@ -190,6 +193,13 @@
       h += colorRow('color', col);
       if (ta && ta !== 'start' && ta !== 'left') h += row('text-align', ta);
       h += `</div><div class="ti-hr"></div>`;
+      if (fs) cssLines.push(`font-size: ${fs}px;`);
+      if (ff) cssLines.push(`font-family: ${ff};`);
+      if (fw && fw !== '400') cssLines.push(`font-weight: ${fw};`);
+      if (lh) cssLines.push(`line-height: ${lh};`);
+      if (ls) cssLines.push(`letter-spacing: ${ls};`);
+      if (col && col !== 'rgba(0, 0, 0, 0)') cssLines.push(`color: ${toHex(col)};`);
+      if (ta && ta !== 'start' && ta !== 'left') cssLines.push(`text-align: ${ta};`);
     }
 
     // Appearance
@@ -201,6 +211,9 @@
       if (hasBorder) { h += colorRow('border-color', bc); h += row('border-width', cs.borderWidth); }
       if (br) h += row('border-radius', br);
       h += `</div><div class="ti-hr"></div>`;
+      if (hasBg) cssLines.push(`background: ${toHex(bg)};`);
+      if (hasBorder) { cssLines.push(`border-color: ${toHex(bc)};`); cssLines.push(`border-width: ${cs.borderWidth};`); }
+      if (br) cssLines.push(`border-radius: ${br};`);
     }
 
     // Spacing
@@ -210,10 +223,12 @@
       if (hasPad) {
         const v = pt===pr2&&pr2===pb&&pb===pl ? `${pt}px` : `${pt}px ${pr2}px ${pb}px ${pl}px`;
         h += `<div class="ti-row"><span class="ti-k">padding</span><span class="ti-v ti-num">${v}</span></div>`;
+        cssLines.push(`padding: ${v};`);
       }
       if (hasMar) {
         const v = mt===mr2&&mr2===mb&&mb===ml ? `${mt}px` : `${mt}px ${mr2}px ${mb}px ${ml}px`;
         h += `<div class="ti-row"><span class="ti-k">margin</span><span class="ti-v ti-num">${v}</span></div>`;
+        cssLines.push(`margin: ${v};`);
       }
       h += `</div>`;
     }
@@ -267,25 +282,25 @@
     if (disp && !['block','inline','inline-block'].includes(disp)) {
       h += `<div class="ti-hr"></div><div class="ti-sec"><div class="ti-lbl">Layout</div>`;
       h += row('display', disp);
+      cssLines.push(`display: ${disp};`);
       if (disp === 'flex') {
-        if (cs.flexDirection !== 'row') h += row('flex-direction', cs.flexDirection);
-        if (cs.gap !== 'normal' && cs.gap !== '0px') h += row('gap', cs.gap);
-        if (cs.alignItems && cs.alignItems !== 'normal') h += row('align-items', cs.alignItems);
-        if (cs.justifyContent && cs.justifyContent !== 'normal') h += row('justify-content', cs.justifyContent);
-        if (cs.flexWrap && cs.flexWrap !== 'nowrap') h += row('flex-wrap', cs.flexWrap);
+        if (cs.flexDirection !== 'row') { h += row('flex-direction', cs.flexDirection); cssLines.push(`flex-direction: ${cs.flexDirection};`); }
+        if (cs.gap !== 'normal' && cs.gap !== '0px') { h += row('gap', cs.gap); cssLines.push(`gap: ${cs.gap};`); }
+        if (cs.alignItems && cs.alignItems !== 'normal') { h += row('align-items', cs.alignItems); cssLines.push(`align-items: ${cs.alignItems};`); }
+        if (cs.justifyContent && cs.justifyContent !== 'normal') { h += row('justify-content', cs.justifyContent); cssLines.push(`justify-content: ${cs.justifyContent};`); }
+        if (cs.flexWrap && cs.flexWrap !== 'nowrap') { h += row('flex-wrap', cs.flexWrap); cssLines.push(`flex-wrap: ${cs.flexWrap};`); }
       }
       if (disp === 'grid' || disp === 'inline-grid') {
-        if (cs.gap !== 'normal' && cs.gap !== '0px') h += row('gap', cs.gap);
-        if (cs.columnGap && cs.columnGap !== 'normal' && cs.columnGap !== '0px') h += row('column-gap', cs.columnGap);
-        if (cs.rowGap && cs.rowGap !== 'normal' && cs.rowGap !== '0px') h += row('row-gap', cs.rowGap);
-        if (cs.alignItems && cs.alignItems !== 'normal') h += row('align-items', cs.alignItems);
-        if (cs.justifyContent && cs.justifyContent !== 'normal') h += row('justify-content', cs.justifyContent);
-        if (cs.justifyItems && cs.justifyItems !== 'normal' && cs.justifyItems !== 'legacy') h += row('justify-items', cs.justifyItems);
+        if (cs.gap !== 'normal' && cs.gap !== '0px') { h += row('gap', cs.gap); cssLines.push(`gap: ${cs.gap};`); }
+        if (cs.columnGap && cs.columnGap !== 'normal' && cs.columnGap !== '0px') { h += row('column-gap', cs.columnGap); cssLines.push(`column-gap: ${cs.columnGap};`); }
+        if (cs.rowGap && cs.rowGap !== 'normal' && cs.rowGap !== '0px') { h += row('row-gap', cs.rowGap); cssLines.push(`row-gap: ${cs.rowGap};`); }
+        if (cs.alignItems && cs.alignItems !== 'normal') { h += row('align-items', cs.alignItems); cssLines.push(`align-items: ${cs.alignItems};`); }
+        if (cs.justifyContent && cs.justifyContent !== 'normal') { h += row('justify-content', cs.justifyContent); cssLines.push(`justify-content: ${cs.justifyContent};`); }
+        if (cs.justifyItems && cs.justifyItems !== 'normal' && cs.justifyItems !== 'legacy') { h += row('justify-items', cs.justifyItems); cssLines.push(`justify-items: ${cs.justifyItems};`); }
       }
-      // grid item props (when el is a grid child)
-      if (cs.gridColumn && cs.gridColumn !== 'auto') h += row('grid-column', cs.gridColumn);
-      if (cs.gridRow && cs.gridRow !== 'auto') h += row('grid-row', cs.gridRow);
-      if (cs.gridArea && cs.gridArea !== 'auto / auto / auto / auto') h += row('grid-area', cs.gridArea);
+      if (cs.gridColumn && cs.gridColumn !== 'auto') { h += row('grid-column', cs.gridColumn); cssLines.push(`grid-column: ${cs.gridColumn};`); }
+      if (cs.gridRow && cs.gridRow !== 'auto') { h += row('grid-row', cs.gridRow); cssLines.push(`grid-row: ${cs.gridRow};`); }
+      if (cs.gridArea && cs.gridArea !== 'auto / auto / auto / auto') { h += row('grid-area', cs.gridArea); cssLines.push(`grid-area: ${cs.gridArea};`); }
       h += `</div>`;
     }
 
